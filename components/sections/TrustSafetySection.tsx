@@ -64,11 +64,7 @@ export function TrustSafetySection() {
     >
       <div className="mx-auto grid w-full max-w-[1440px] gap-8 px-4 sm:px-6 md:pr-20 lg:grid-cols-12 lg:items-center lg:px-10 lg:pr-24">
         {/* Left Open Architectural Viewport: Warm Organized Interior Close-Up */}
-        <div className="hidden lg:col-span-5 lg:flex lg:min-h-[400px] lg:items-end">
-          <span className="rounded-full border border-white/18 bg-[#101829]/65 px-4 py-1.5 font-mono text-[11px] font-medium text-[#FCE1C6] shadow-2xs backdrop-blur-md">
-            06 · Interior Sanctuary Close-Up · Structured Care
-          </span>
-        </div>
+        <div className="hidden lg:col-span-5 lg:block" aria-hidden="true" />
 
         {/* Right Dusk-Themed Safeguards Architectural Panel */}
         <div className="pointer-events-auto rounded-[2rem] border border-white/14 bg-[#101829]/78 p-6 text-[#FFFDF9] shadow-[0_24px_75px_-34px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:p-8 lg:col-span-7">

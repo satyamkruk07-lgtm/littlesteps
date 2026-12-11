@@ -225,11 +225,7 @@ export function DaycarePreviewSection() {
           </div>
 
           {/* Right Open Playground Window */}
-          <div className="hidden lg:col-span-6 lg:flex lg:min-h-[320px] lg:items-end lg:justify-end">
-            <span className="rounded-full border border-foreground/10 bg-[#FFFDF9]/74 px-4 py-1.5 font-mono text-[11px] font-medium text-foreground-muted shadow-2xs backdrop-blur-md">
-              04 · Courtyard &amp; Robinia Swing Bay
-            </span>
-          </div>
+          <div className="hidden lg:col-span-6 lg:block" aria-hidden="true" />
         </div>
 
         {/* Sample Cards on Frosted Glass Surface */}

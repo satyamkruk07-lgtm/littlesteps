@@ -73,11 +73,7 @@ export function HowItWorksSection() {
     >
       <div className="mx-auto grid w-full max-w-[1440px] gap-8 px-4 sm:px-6 md:pr-20 lg:grid-cols-12 lg:items-center lg:px-10 lg:pr-24">
         {/* Left Open Architectural Viewport: Shifted 3D Campus Lives Here */}
-        <div className="hidden lg:col-span-5 lg:flex lg:min-h-[420px] lg:items-end xl:col-span-6">
-          <span className="rounded-full border border-foreground/10 bg-[#FFFDF9]/72 px-4 py-1.5 font-mono text-[11px] font-medium text-foreground-muted shadow-2xs backdrop-blur-md">
-            02 · Architectural Wing Left · Real-Time Coordination
-          </span>
-        </div>
+        <div className="hidden lg:col-span-5 lg:block xl:col-span-6" aria-hidden="true" />
 
         {/* Right Editorial Content Split Panel */}
         <div className="pointer-events-auto rounded-[2rem] border border-foreground/12 bg-[#FFFDF9]/82 p-6 shadow-[0_24px_65px_-34px_rgba(29,35,50,0.22)] backdrop-blur-xl sm:p-8 lg:col-span-7 xl:col-span-6">

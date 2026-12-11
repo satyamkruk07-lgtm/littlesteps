@@ -101,11 +101,7 @@ export function ExploreInteriorSection() {
         </div>
 
         {/* Right Architectural Interior Open Viewing Window */}
-        <div className="hidden lg:col-span-7 lg:flex lg:items-end lg:justify-end xl:col-span-8">
-          <div className="rounded-full border border-foreground/10 bg-[#FFFDF9]/74 px-4 py-1.5 font-mono text-[11px] font-medium text-foreground-muted shadow-2xs backdrop-blur-md">
-            Glazed Atrium · {currentZone.code} {currentZone.label}
-          </div>
-        </div>
+        <div className="hidden lg:col-span-7 lg:block xl:col-span-8" aria-hidden="true" />
       </div>
     </section>
   );

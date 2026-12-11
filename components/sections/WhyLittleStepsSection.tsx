@@ -200,11 +200,7 @@ export function WhyLittleStepsSection() {
         </div>
 
         {/* Right Open Architectural Viewport: Shifted Glowing Evening Building */}
-        <div className="hidden lg:sticky lg:top-28 lg:col-span-5 lg:flex lg:min-h-[420px] lg:items-end lg:justify-end xl:col-span-6">
-          <span className="rounded-full border border-white/18 bg-[#101829]/65 px-4 py-1.5 font-mono text-[11px] font-medium text-[#FCE1C6] shadow-2xs backdrop-blur-md">
-            05 · Evening Transition · Illuminated Campus Right
-          </span>
-        </div>
+        <div className="hidden lg:col-span-5 lg:block xl:col-span-6" aria-hidden="true" />
       </div>
     </section>
   );
