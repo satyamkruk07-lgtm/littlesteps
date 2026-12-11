@@ -172,7 +172,7 @@ export function ChapterNavigationRail({
                 aria-current={isActive ? "step" : undefined}
                 onClick={() => onSelectChapter(idx)}
                 onKeyDown={(e) => handleKeyDown(e, idx, true)}
-                className={`min-h-8 min-w-8 rounded-full px-2 font-mono text-[10px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current ${
+                className={`min-h-8 min-w-7 rounded-full px-1.5 font-mono text-[10px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current ${
                   isActive
                     ? isDusk
                       ? "bg-[#FFFDF9] text-[#1D2332]"

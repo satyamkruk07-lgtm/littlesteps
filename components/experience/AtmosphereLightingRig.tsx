@@ -46,6 +46,7 @@ const SKY_FRAGMENT_SHADER = `
 interface AtmosphereLightingRigProps {
   scrollProgressRef: RefObject<number>;
   twilightRef: RefObject<number>;
+  campusWorldGroupRef?: RefObject<THREE.Group | null>;
   deviceTier?: DeviceTier;
   castShadows: boolean;
   shadowMapSize?: 2048 | 1024 | 512;
@@ -56,6 +57,7 @@ interface AtmosphereLightingRigProps {
 export function AtmosphereLightingRig({
   scrollProgressRef,
   twilightRef,
+  campusWorldGroupRef,
   deviceTier = "desktop",
   castShadows,
   shadowMapSize,
@@ -69,6 +71,7 @@ export function AtmosphereLightingRig({
   const hemiLightRef = useRef<THREE.HemisphereLight>(null);
   const foyerLightRef = useRef<THREE.PointLight>(null);
   const verandaLightRef = useRef<THREE.PointLight>(null);
+  const worldFollowGroupRef = useRef<THREE.Group>(null);
   const fogRef = useRef<THREE.Fog>(null);
   const smoothedTwilightRef = useRef(0);
 
@@ -172,17 +175,22 @@ export function AtmosphereLightingRig({
 
     if (foyerLightRef.current) {
       foyerLightRef.current.intensity = THREE.MathUtils.lerp(
-        0.3,
-        6.8,
+        2.1,
+        7.8,
         twilight,
       );
     }
     if (verandaLightRef.current) {
       verandaLightRef.current.intensity = THREE.MathUtils.lerp(
-        0.2,
-        4.2,
+        1.7,
+        5.2,
         twilight,
       );
+    }
+
+    if (worldFollowGroupRef.current && campusWorldGroupRef?.current) {
+      worldFollowGroupRef.current.position.x =
+        campusWorldGroupRef.current.position.x;
     }
   });
 
@@ -226,24 +234,6 @@ export function AtmosphereLightingRig({
         color="#d4e6f8"
       />
 
-      {/* Interior warm architectural glow ramped smoothly during Ch.04 twilight */}
-      <pointLight
-        ref={foyerLightRef}
-        position={[1.2, 2.7, -5.8]}
-        intensity={0.3}
-        distance={14}
-        decay={1.8}
-        color="#ffd496"
-      />
-      <pointLight
-        ref={verandaLightRef}
-        position={[7.8, 2.6, -2.8]}
-        intensity={0.2}
-        distance={11}
-        decay={1.9}
-        color="#ffd9a0"
-      />
-
       <Environment resolution={resolvedEnvRes} frames={1}>
         <Lightformer
           form="rect"
@@ -271,18 +261,45 @@ export function AtmosphereLightingRig({
         />
       </Environment>
 
-      {showContactShadows && (
-        <ContactShadows
-          position={[-1.5, 0.008, -1.0]}
-          opacity={0.24}
-          scale={36}
-          blur={1.8}
-          far={4.2}
-          resolution={512}
-          frames={1}
-          color="#463a2e"
+      <group ref={worldFollowGroupRef}>
+        {/* Interior warm architectural glow ramped cleanly during interior visits & dusk */}
+        <pointLight
+          ref={foyerLightRef}
+          position={[1.0, 2.9, -6.2]}
+          intensity={1.6}
+          distance={18}
+          decay={1.4}
+          color="#ffe8c4"
         />
-      )}
+        <pointLight
+          ref={verandaLightRef}
+          position={[7.2, 2.8, -6.8]}
+          intensity={1.3}
+          distance={16}
+          decay={1.5}
+          color="#ffebd0"
+        />
+        <pointLight
+          position={[-3.6, 2.8, -7.8]}
+          intensity={1.4}
+          distance={14}
+          decay={1.6}
+          color="#ffedd4"
+        />
+
+        {showContactShadows && (
+          <ContactShadows
+            position={[-1.5, 0.008, -1.0]}
+            opacity={0.24}
+            scale={36}
+            blur={1.8}
+            far={4.2}
+            resolution={512}
+            frames={1}
+            color="#463a2e"
+          />
+        )}
+      </group>
     </group>
   );
 }

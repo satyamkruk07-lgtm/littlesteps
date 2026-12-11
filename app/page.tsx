@@ -2,6 +2,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { StoryExperienceShell } from "@/components/experience/StoryExperienceShell";
 import { HowItWorksSection } from "@/components/sections/HowItWorksSection";
+import { ExploreInteriorSection } from "@/components/sections/ExploreInteriorSection";
 import { DaycarePreviewSection } from "@/components/sections/DaycarePreviewSection";
 import { WhyLittleStepsSection } from "@/components/sections/WhyLittleStepsSection";
 import { TrustSafetySection } from "@/components/sections/TrustSafetySection";
@@ -12,16 +13,16 @@ export default function HomePage() {
     <div className="flex min-h-screen flex-col">
       <Navbar />
       <main id="main-content" className="relative flex-1">
-        <StoryExperienceShell />
-        <div className="relative z-20 bg-background">
+        <StoryExperienceShell>
           <HowItWorksSection />
+          <ExploreInteriorSection />
           <DaycarePreviewSection />
           <WhyLittleStepsSection />
           <TrustSafetySection />
           <ClosingCtaSection />
-        </div>
+        </StoryExperienceShell>
       </main>
-      <div className="relative z-20 bg-background">
+      <div className="relative z-20 bg-[#FAF2E8]">
         <Footer />
       </div>
     </div>

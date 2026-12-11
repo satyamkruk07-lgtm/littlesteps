@@ -73,6 +73,7 @@ def main() -> None:
 
     # 1. Import actual raw hero assets (high architectural fidelity)
     bpy.ops.import_scene.gltf(filepath=str(raw_dir / "daycare-campus-raw.glb"))
+    bpy.ops.import_scene.gltf(filepath=str(raw_dir / "daycare-interior-raw.glb"))
     bpy.ops.import_scene.gltf(filepath=str(raw_dir / "timber-playground-raw.glb"))
     bpy.ops.import_scene.gltf(filepath=str(raw_dir / "campus-vegetation-raw.glb"))
 

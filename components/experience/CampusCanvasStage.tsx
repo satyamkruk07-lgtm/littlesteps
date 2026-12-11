@@ -20,11 +20,13 @@ import {
 import { AtmosphereLightingRig } from "@/components/experience/AtmosphereLightingRig";
 import { CampusVegetation } from "@/components/experience/CampusVegetation";
 import { DaycareCampusModel } from "@/components/experience/DaycareCampusModel";
+import { DaycareInteriorModel } from "@/components/experience/DaycareInteriorModel";
 import { ForegroundDepthLayer } from "@/components/experience/ForegroundDepthLayer";
 import { HeroVisualFallback } from "@/components/experience/HeroVisualFallback";
 import { ScrollCameraRig } from "@/components/experience/ScrollCameraRig";
 import { TimberPlaygroundModel } from "@/components/experience/TimberPlaygroundModel";
 import { ensureLocalDracoDecoder } from "@/components/experience/campus-materials";
+import type { InteriorZoneId } from "@/lib/experience/experience-store";
 
 ensureLocalDracoDecoder();
 
@@ -34,8 +36,10 @@ export interface StageDiagnosticsSnapshot {
   tierId: QualityTierProfile["id"];
   tierLabel: string;
   campusModelPath: string;
+  interiorModelPath: string;
   playgroundModelPath: string;
   vegetationModelPath: string;
+  interiorLoaded: boolean;
   rendererState: "rendering" | "sleeping";
   isActive: boolean;
   isTabVisible: boolean;
@@ -121,6 +125,9 @@ function StageLoopBridge({
 
 export interface CampusCanvasStageProps {
   scrollProgressRef: RefObject<number>;
+  activeInteriorZoneRef: RefObject<InteriorZoneId>;
+  isExploringInteriorRef: RefObject<boolean>;
+  shouldLoadInterior?: boolean;
   qualityProfile?: QualityTierProfile;
   isActive?: boolean;
   paused?: boolean;
@@ -132,6 +139,9 @@ const CONTEXT_RECOVERY_TIMEOUT_MS = 12_000;
 
 export function CampusCanvasStage({
   scrollProgressRef,
+  activeInteriorZoneRef,
+  isExploringInteriorRef,
+  shouldLoadInterior = false,
   qualityProfile = QUALITY_TIER_PROFILES.high,
   isActive = true,
   paused = false,
@@ -139,11 +149,13 @@ export function CampusCanvasStage({
   onDiagnosticsChange,
 }: CampusCanvasStageProps) {
   const [sceneReady, setSceneReady] = useState(false);
+  const [interiorReady, setInteriorReady] = useState(false);
   const [isTabVisible, setIsTabVisible] = useState(true);
   const [recoveryState, setRecoveryState] = useState<RecoveryState>("active");
 
   const pointerOffsetRef = useRef({ x: 0, y: 0 });
   const twilightRef = useRef(0);
+  const campusWorldGroupRef = useRef<THREE.Group | null>(null);
   const glRef = useRef<THREE.WebGLRenderer | null>(null);
   const loseContextExtRef = useRef<WEBGL_lose_context | null>(null);
   const cleanupListenersRef = useRef<(() => void) | null>(null);
@@ -156,6 +168,7 @@ export function CampusCanvasStage({
   });
   const previousPathsRef = useRef<{
     campus: string;
+    interior: string;
     playground: string;
     vegetation: string;
   } | null>(null);
@@ -169,10 +182,11 @@ export function CampusCanvasStage({
     recoveryState !== "lost" &&
     recoveryState !== "failed";
 
-  // Preload only the currently selected quality tier's GLB trio and evict replaced paths
+  // Preload active quality tier exterior trio immediately; lazy-load interior GLB only when needed
   useEffect(() => {
     const next = {
       campus: qualityProfile.campusModelPath,
+      interior: qualityProfile.interiorModelPath,
       playground: qualityProfile.playgroundModelPath,
       vegetation: qualityProfile.vegetationModelPath,
     };
@@ -180,19 +194,25 @@ export function CampusCanvasStage({
     useGLTF.preload(next.campus, true);
     useGLTF.preload(next.playground, true);
     useGLTF.preload(next.vegetation, true);
+    if (shouldLoadInterior) {
+      useGLTF.preload(next.interior, true);
+    }
 
     const prev = previousPathsRef.current;
     previousPathsRef.current = next;
 
     if (prev) {
       if (prev.campus !== next.campus) useGLTF.clear(prev.campus);
+      if (prev.interior !== next.interior) useGLTF.clear(prev.interior);
       if (prev.playground !== next.playground) useGLTF.clear(prev.playground);
       if (prev.vegetation !== next.vegetation) useGLTF.clear(prev.vegetation);
     }
   }, [
     qualityProfile.campusModelPath,
+    qualityProfile.interiorModelPath,
     qualityProfile.playgroundModelPath,
     qualityProfile.vegetationModelPath,
+    shouldLoadInterior,
   ]);
 
   // Monitor browser tab visibility so background tabs consume zero GPU cycles
@@ -251,8 +271,10 @@ export function CampusCanvasStage({
         tierId: qualityProfile.id,
         tierLabel: qualityProfile.label,
         campusModelPath: qualityProfile.campusModelPath,
+        interiorModelPath: qualityProfile.interiorModelPath,
         playgroundModelPath: qualityProfile.playgroundModelPath,
         vegetationModelPath: qualityProfile.vegetationModelPath,
+        interiorLoaded: shouldLoadInterior && interiorReady,
         rendererState:
           isActive &&
           isTabVisible &&
@@ -270,7 +292,15 @@ export function CampusCanvasStage({
       onDiagnosticsChange?.(snapshot);
       return snapshot;
     },
-    [qualityProfile, isActive, isTabVisible, recoveryState, onDiagnosticsChange],
+    [
+      qualityProfile,
+      isActive,
+      isTabVisible,
+      recoveryState,
+      onDiagnosticsChange,
+      shouldLoadInterior,
+      interiorReady,
+    ],
   );
 
   // Development-only diagnostics log & controlled WEBGL_lose_context test bridge
@@ -409,6 +439,10 @@ export function CampusCanvasStage({
     setSceneReady(true);
   }, []);
 
+  const handleInteriorReady = useCallback(() => {
+    setInteriorReady(true);
+  }, []);
+
   const showFallbackOverlay =
     !sceneReady || recoveryState === "lost" || recoveryState === "failed";
   const fallbackMode =
@@ -427,7 +461,7 @@ export function CampusCanvasStage({
           dpr={qualityProfile.dpr}
           frameloop={shouldAnimate ? "always" : "demand"}
           camera={{
-            position: [-13.0, 5.6, 19.6],
+            position: [-12.8, 5.4, 19.2],
             fov: 38,
             near: 0.25,
             far: 160,
@@ -453,6 +487,7 @@ export function CampusCanvasStage({
             <AtmosphereLightingRig
               scrollProgressRef={scrollProgressRef}
               twilightRef={twilightRef}
+              campusWorldGroupRef={campusWorldGroupRef}
               deviceTier={qualityProfile.deviceTier}
               castShadows={qualityProfile.castShadows}
               shadowMapSize={qualityProfile.shadowMapSize}
@@ -463,27 +498,44 @@ export function CampusCanvasStage({
             <ScrollCameraRig
               scrollProgressRef={scrollProgressRef}
               pointerOffsetRef={pointerOffsetRef}
+              campusWorldGroupRef={campusWorldGroupRef}
+              activeInteriorZoneRef={activeInteriorZoneRef}
+              isExploringInteriorRef={isExploringInteriorRef}
               allowPointerParallax={allowPointerParallax}
             />
 
-            <DaycareCampusModel
-              modelPath={qualityProfile.campusModelPath}
-              twilightRef={twilightRef}
-              castShadows={qualityProfile.castShadows}
-            />
+            <group ref={campusWorldGroupRef} name="LittleSteps_CampusWorld">
+              <DaycareCampusModel
+                modelPath={qualityProfile.campusModelPath}
+                twilightRef={twilightRef}
+                castShadows={qualityProfile.castShadows}
+              />
 
-            <TimberPlaygroundModel
-              modelPath={qualityProfile.playgroundModelPath}
-              castShadows={qualityProfile.castShadows}
-              allowIdleMotion={allowIdleMotion}
-            />
+              {shouldLoadInterior && (
+                <Suspense fallback={null}>
+                  <DaycareInteriorModel
+                    modelPath={qualityProfile.interiorModelPath}
+                    twilightRef={twilightRef}
+                    castShadows={qualityProfile.castShadows}
+                    allowIdleMotion={allowIdleMotion}
+                  />
+                  <SceneReadySignal onReady={handleInteriorReady} />
+                </Suspense>
+              )}
 
-            <CampusVegetation
-              modelPath={qualityProfile.vegetationModelPath}
-              deviceTier={qualityProfile.foliageTier}
-              castShadows={qualityProfile.castShadows}
-              allowIdleMotion={allowIdleMotion}
-            />
+              <TimberPlaygroundModel
+                modelPath={qualityProfile.playgroundModelPath}
+                castShadows={qualityProfile.castShadows}
+                allowIdleMotion={allowIdleMotion}
+              />
+
+              <CampusVegetation
+                modelPath={qualityProfile.vegetationModelPath}
+                deviceTier={qualityProfile.foliageTier}
+                castShadows={qualityProfile.castShadows}
+                allowIdleMotion={allowIdleMotion}
+              />
+            </group>
 
             {qualityProfile.allowForegroundDepth && (
               <ForegroundDepthLayer

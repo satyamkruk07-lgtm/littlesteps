@@ -1,37 +1,56 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { useAdaptiveQuality } from "@/hooks/useAdaptiveQuality";
+import {
+  setExperienceUiState,
+  useExperienceUiState,
+} from "@/lib/experience/experience-store";
 import { useSmoothScroll } from "@/components/providers/SmoothScrollProvider";
 import { CampusStageLoader } from "@/components/experience/CampusStageLoader";
 import { ChapterNavigationRail } from "@/components/experience/ChapterNavigationRail";
-import { ChapterOverlay } from "@/components/experience/ChapterOverlay";
+import { MaskedHeadline } from "@/components/experience/MaskedHeadline";
 import { STORY_CHAPTERS } from "@/components/experience/story-chapters";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger, useGSAP);
 }
 
-export function StoryExperienceShell() {
-  const shellRef = useRef<HTMLElement>(null);
-  const cameraSpanRef = useRef<HTMLDivElement>(null);
-  const chapterSixBandRef = useRef<HTMLDivElement>(null);
-  const handoffBandRef = useRef<HTMLDivElement>(null);
-  const handoffCurtainRef = useRef<HTMLDivElement>(null);
+export interface StoryExperienceShellProps {
+  children?: ReactNode;
+}
+
+export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const flowRef = useRef<HTMLDivElement>(null);
+
+  const uiState = useExperienceUiState();
 
   const storyProgressRef = useRef(0);
+  const isExploringInteriorRef = useRef(false);
+  const activeInteriorZoneRef = useRef(uiState.activeInteriorZone);
   const railProgressBarRef = useRef<HTMLDivElement | null>(null);
   const mobileProgressBarRef = useRef<HTMLDivElement | null>(null);
+  const sectionOffsetsRef = useRef<number[]>([0, 900, 1800, 2700, 3600, 4500, 5400]);
 
   const [activeChapterIndex, setActiveChapterIndex] = useState(0);
   const [isShellInView, setIsShellInView] = useState(true);
-  const [isHandoffOpaque, setIsHandoffOpaque] = useState(false);
-  const [isHandoffCoveringRail, setIsHandoffCoveringRail] = useState(false);
+  const [shouldLoadInterior, setShouldLoadInterior] = useState(false);
   const [scenePaused, setScenePaused] = useState(false);
   const [userOverride3D, setUserOverride3D] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    activeInteriorZoneRef.current = uiState.activeInteriorZone;
+  }, [uiState.activeInteriorZone]);
 
   const quality = useAdaptiveQuality();
   const { prefersReducedMotion } = quality;
@@ -43,13 +62,18 @@ export function StoryExperienceShell() {
     quality.hasWebGL &&
     (userOverride3D ?? quality.shouldEnable3D);
 
+  const isStageActive =
+    isInteractive3DActive && (prefersReducedMotion || isShellInView);
+
+  const activeChapter = STORY_CHAPTERS[activeChapterIndex] ?? STORY_CHAPTERS[0];
+
   const canManuallyLoad3D =
     !prefersReducedMotion &&
     quality.isHydrated &&
     quality.hasWebGL &&
     !isInteractive3DActive;
 
-  // Phase 3C: IntersectionObserver-based renderer sleep and resume lifecycle
+  // Phase 3C: Keep persistent Canvas active across ALL 7 sections; sleep once scrolled past Discover Finale onto Footer
   useEffect(() => {
     const el = shellRef.current;
     if (!el || typeof IntersectionObserver === "undefined") {
@@ -72,102 +96,137 @@ export function StoryExperienceShell() {
     return () => observer.disconnect();
   }, []);
 
+  const measureSectionOffsets = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const next: number[] = [];
+    let prev = 0;
+
+    for (let i = 0; i < STORY_CHAPTERS.length; i++) {
+      if (i === 0) {
+        next.push(0);
+        prev = 0;
+        continue;
+      }
+      const el = document.getElementById(STORY_CHAPTERS[i].targetSectionId);
+      if (el) {
+        const topY = Math.max(
+          prev + 120,
+          Math.round(el.getBoundingClientRect().top + window.scrollY - 84),
+        );
+        next.push(topY);
+        prev = topY;
+      } else {
+        next.push(prev + 900);
+        prev += 900;
+      }
+    }
+
+    sectionOffsetsRef.current = next;
+  }, []);
+
+  // Re-measure anchor offsets smoothly if dynamic section filters change content height
+  useEffect(() => {
+    const flowEl = flowRef.current;
+    if (!flowEl || typeof ResizeObserver === "undefined") return;
+
+    let lastHeight = flowEl.offsetHeight;
+    const ro = new ResizeObserver(() => {
+      const nextHeight = flowEl.offsetHeight;
+      if (Math.abs(nextHeight - lastHeight) > 20) {
+        lastHeight = nextHeight;
+        measureSectionOffsets();
+        ScrollTrigger.refresh();
+      }
+    });
+
+    ro.observe(flowEl);
+    return () => ro.disconnect();
+  }, [measureSectionOffsets]);
+
   useGSAP(
     () => {
       const shellEl = shellRef.current;
       if (!shellEl) return;
 
-      if (window.scrollY < 48) {
-        storyProgressRef.current = 0;
-        setActiveChapterIndex(0);
-        setIsHandoffOpaque(false);
-        setIsHandoffCoveringRail(false);
-      }
+      measureSectionOffsets();
+
+      const applyScrollPosition = (scrollY: number) => {
+        const offsets = sectionOffsetsRef.current;
+        const maxOffset = Math.max(offsets[offsets.length - 1] ?? 1, 1);
+        const clampedY = Math.max(0, Math.min(scrollY, maxOffset));
+
+        let segIdx = 0;
+        for (let i = 0; i < offsets.length - 1; i++) {
+          if (clampedY >= offsets[i]) {
+            segIdx = i;
+          }
+        }
+
+        const y0 = offsets[segIdx] ?? 0;
+        const y1 = offsets[segIdx + 1] ?? y0 + 1;
+        const localT = Math.min(1, Math.max(0, (clampedY - y0) / Math.max(1, y1 - y0)));
+        const p0 = STORY_CHAPTERS[segIdx]?.waypointProgress ?? 0;
+        const p1 = STORY_CHAPTERS[segIdx + 1]?.waypointProgress ?? 1;
+        const p = Math.min(1, Math.max(0, p0 + (p1 - p0) * localT));
+
+        storyProgressRef.current = p;
+
+        if (p > 0.03) {
+          setShouldLoadInterior((prev) => (prev ? prev : true));
+        }
+
+        if (railProgressBarRef.current) {
+          railProgressBarRef.current.style.transform = `scaleY(${p})`;
+        }
+        if (mobileProgressBarRef.current) {
+          mobileProgressBarRef.current.style.transform = `scaleX(${p})`;
+        }
+
+        // Determine nearest active section based on comfortable reading threshold
+        const focusY = scrollY + window.innerHeight * 0.34;
+        let nextActive = 0;
+        for (let i = 0; i < offsets.length; i++) {
+          if (focusY >= offsets[i]) {
+            nextActive = i;
+          }
+        }
+
+        isExploringInteriorRef.current = nextActive === 2;
+
+        const nextSpec = STORY_CHAPTERS[nextActive] ?? STORY_CHAPTERS[0];
+        setActiveChapterIndex((prev) => (prev === nextActive ? prev : nextActive));
+        setExperienceUiState({
+          tone: nextSpec.tone,
+          activeChapterIndex: nextActive,
+          activeSectionId: nextSpec.targetSectionId,
+        });
+      };
+
+      applyScrollPosition(window.scrollY);
 
       if (prefersReducedMotion) {
-        STORY_CHAPTERS.forEach((chapter) => {
-          const band = document.getElementById(chapter.id);
-          if (!band) return;
-          ScrollTrigger.create({
-            trigger: band,
-            start: "top 58%",
-            end: "bottom 42%",
-            onEnter: () => setActiveChapterIndex(chapter.index),
-            onEnterBack: () => setActiveChapterIndex(chapter.index),
-          });
-        });
         return;
       }
 
-      // Single synchronized scroll timeline driving 6-waypoint Catmull-Rom camera & rail
-      if (cameraSpanRef.current && chapterSixBandRef.current) {
-        ScrollTrigger.create({
-          trigger: cameraSpanRef.current,
-          endTrigger: chapterSixBandRef.current,
-          start: "top 72px",
-          end: "top 72px",
-          scrub: true,
-          onUpdate: (self) => {
-            const p = Math.min(1, Math.max(0, self.progress));
-            storyProgressRef.current = p;
-
-            if (railProgressBarRef.current) {
-              railProgressBarRef.current.style.transform = `scaleY(${p})`;
-            }
-            if (mobileProgressBarRef.current) {
-              mobileProgressBarRef.current.style.transform = `scaleX(${p})`;
-            }
-
-            const nextChapter = Math.min(
-              STORY_CHAPTERS.length - 1,
-              Math.max(0, Math.floor((p + 0.1) * (STORY_CHAPTERS.length - 1))),
-            );
-            setActiveChapterIndex((prev) =>
-              prev === nextChapter ? prev : nextChapter,
-            );
-          },
-        });
-      }
-
-      // Chapter 06 full-viewport opaque handoff curtain into #how-it-works + sleep transition
-      if (handoffBandRef.current && handoffCurtainRef.current) {
-        ScrollTrigger.create({
-          trigger: handoffBandRef.current,
-          start: "top 68%",
-          end: "bottom 28%",
-          scrub: true,
-          onUpdate: (self) => {
-            const alpha = Math.min(1, Math.max(0, self.progress * 1.15));
-            if (handoffCurtainRef.current) {
-              handoffCurtainRef.current.style.opacity = alpha.toFixed(3);
-            }
-            const nextHideRail = alpha > 0.65;
-            const nextOpaque = alpha >= 0.99;
-            setIsHandoffCoveringRail((prev) =>
-              prev === nextHideRail ? prev : nextHideRail,
-            );
-            setIsHandoffOpaque((prev) =>
-              prev === nextOpaque ? prev : nextOpaque,
-            );
-          },
-          onLeave: () => {
-            if (handoffCurtainRef.current) {
-              handoffCurtainRef.current.style.opacity = "1";
-            }
-            setIsHandoffCoveringRail(true);
-            setIsHandoffOpaque(true);
-          },
-          onLeaveBack: () => {
-            if (handoffCurtainRef.current) {
-              handoffCurtainRef.current.style.opacity = "0";
-            }
-            setIsHandoffCoveringRail(false);
-            setIsHandoffOpaque(false);
-          },
-        });
-      }
+      ScrollTrigger.create({
+        trigger: shellEl,
+        start: "top top",
+        end: () => `+=${Math.max(sectionOffsetsRef.current[STORY_CHAPTERS.length - 1] ?? 1000, 1)}`,
+        scrub: true,
+        onRefresh: () => {
+          measureSectionOffsets();
+          applyScrollPosition(window.scrollY);
+        },
+        onUpdate: () => {
+          applyScrollPosition(window.scrollY);
+        },
+      });
     },
-    { scope: shellRef, dependencies: [prefersReducedMotion], revertOnUpdate: true },
+    {
+      scope: shellRef,
+      dependencies: [prefersReducedMotion, measureSectionOffsets],
+      revertOnUpdate: true,
+    },
   );
 
   const handleSelectChapter = useCallback(
@@ -175,51 +234,49 @@ export function StoryExperienceShell() {
       const targetChapter = STORY_CHAPTERS[index];
       if (!targetChapter) return;
 
+      if (index >= 1) {
+        setShouldLoadInterior(true);
+      }
+
       setActiveChapterIndex(index);
+      setExperienceUiState({
+        tone: targetChapter.tone,
+        activeChapterIndex: index,
+        activeSectionId: targetChapter.targetSectionId,
+      });
 
       if (index === 0) {
-        scrollToTarget(0);
+        scrollToTarget(0, 0);
         return;
       }
 
-      const el = document.getElementById(targetChapter.id);
-      if (el) {
-        scrollToTarget(el, -72);
-      }
+      scrollToTarget(`#${targetChapter.targetSectionId}`, -84);
     },
     [scrollToTarget],
   );
 
-  const handleNavigateCta = useCallback(
-    (target: string) => {
-      scrollToTarget(target, -88);
-    },
-    [scrollToTarget],
-  );
-
-  const activeChapter =
-    STORY_CHAPTERS[activeChapterIndex] ?? STORY_CHAPTERS[0];
-  const activeTone = activeChapter.tone;
-  const isStageActive = isShellInView && !isHandoffOpaque;
-  const railVisible = isShellInView && !isHandoffCoveringRail;
+  const heroChapter = STORY_CHAPTERS[0];
 
   return (
-    <section
-      id="top"
+    <div
       ref={shellRef}
-      aria-label="Little Steps architectural story experience"
+      id="top"
+      aria-label="Little Steps architectural 3D campus experience"
       className="relative"
     >
-      {/* Persistent Full-Viewport WebGL Stage (Single Canvas + Adaptive LOD) */}
+      {/* Persistent Single Full-Viewport WebGL Stage (Adaptive LOD + Lazy Interior) */}
       <div
         className={`fixed inset-0 z-0 transition-opacity duration-500 ${
-          isStageActive
+          isStageActive || !isInteractive3DActive
             ? "visible opacity-100"
             : "pointer-events-none invisible opacity-0"
         }`}
       >
         <CampusStageLoader
           scrollProgressRef={storyProgressRef}
+          activeInteriorZoneRef={activeInteriorZoneRef}
+          isExploringInteriorRef={isExploringInteriorRef}
+          shouldLoadInterior={shouldLoadInterior}
           isActive={isStageActive}
           paused={scenePaused}
           userOverride3D={userOverride3D}
@@ -228,139 +285,118 @@ export function StoryExperienceShell() {
         />
       </div>
 
-      {prefersReducedMotion ? (
-        <div className="relative z-10 mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
-          <div className="mb-4 flex items-center justify-end md:pr-14 xl:pr-20">
-            <span className="rounded-full border border-foreground/12 bg-background/90 px-3.5 py-1 font-mono text-[11px] text-foreground-muted shadow-2xs backdrop-blur-md">
-              Reduced motion active · Static architectural overview
-            </span>
+      {/* Scrollable Architectural Content Layers Above Persistent Canvas */}
+      <div ref={flowRef} className="relative z-10">
+        {/* SECTION 01 · WELCOME / CAMPUS HERO */}
+        <section
+          id={heroChapter.id}
+          aria-labelledby="hero-welcome-heading"
+          className="relative flex min-h-[100svh] flex-col justify-between px-4 pt-20 pb-24 sm:px-6 lg:px-10"
+        >
+          {/* Top-right subtle motion utility bar */}
+          <div className="mx-auto flex w-full max-w-[1440px] items-center justify-end">
+            {prefersReducedMotion ? (
+              <span className="rounded-full border border-foreground/12 bg-background/72 px-3.5 py-1 font-mono text-[11px] text-foreground-muted shadow-2xs backdrop-blur-md">
+                Reduced motion active · Static architectural overview
+              </span>
+            ) : isInteractive3DActive ? (
+              <button
+                type="button"
+                onClick={() => setScenePaused((prev) => !prev)}
+                aria-pressed={scenePaused}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] font-medium shadow-2xs backdrop-blur-md transition focus-visible:outline-2 focus-visible:outline-offset-2 sm:text-[11px] ${
+                  activeChapter.tone === "dusk"
+                    ? "border-white/20 bg-[#141D2F]/68 text-[#FFFDF9] focus-visible:outline-white"
+                    : "border-foreground/12 bg-[#FFFDF9]/56 text-foreground-muted hover:text-foreground focus-visible:outline-foreground"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    scenePaused ? "bg-amber-500" : "bg-mint-accent"
+                  }`}
+                  aria-hidden="true"
+                />
+                {scenePaused ? "Motion Paused" : "Live Campus Motion"}
+              </button>
+            ) : (
+              <div className="inline-flex items-center gap-2 rounded-full border border-foreground/12 bg-background/80 px-3 py-1 shadow-2xs backdrop-blur-md">
+                <span className="font-mono text-[10px] text-foreground-muted sm:text-[11px]">
+                  Architectural Preview
+                </span>
+                {canManuallyLoad3D && (
+                  <button
+                    type="button"
+                    onClick={() => setUserOverride3D(true)}
+                    className="rounded-full bg-foreground px-2.5 py-0.5 text-[10px] font-semibold text-background transition hover:bg-foreground/90 sm:text-[11px]"
+                  >
+                    Load 3D Campus
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="space-y-8 pb-12">
-            {STORY_CHAPTERS.map((chapter) => (
-              <div key={chapter.id} id={chapter.id} className="scroll-mt-24">
-                {chapter.anchorAliasId && (
-                  <span
-                    id={chapter.anchorAliasId}
-                    className="block scroll-mt-24"
-                    aria-hidden="true"
-                  />
-                )}
-                <ChapterOverlay
-                  chapter={chapter}
+          {/* Editorial Welcome Card positioned cleanly so campus + playground stay visible */}
+          <div className="mx-auto mt-[34svh] w-full max-w-[1440px] md:my-auto md:pt-8">
+            <div className="max-w-xl rounded-[2rem] border border-foreground/10 bg-gradient-to-br from-[#FFFDF9]/84 via-[#FAF4EC]/72 to-[#FFFDF9]/46 p-6 shadow-[0_24px_65px_-34px_rgba(29,35,50,0.22)] backdrop-blur-xl sm:p-8">
+              <span className="inline-flex items-center gap-2 rounded-full border border-foreground/12 bg-background/80 px-3.5 py-1 font-mono text-[11px] font-semibold tracking-wide text-foreground-muted uppercase">
+                <span className="h-1.5 w-1.5 rounded-full bg-peach-accent" aria-hidden="true" />
+                {heroChapter.eyebrow}
+              </span>
+
+              <div className="mt-4">
+                <MaskedHeadline
+                  segments={heroChapter.headlineSegments}
+                  headingLevel="h1"
                   isActive
-                  prefersReducedMotion
-                  stackedMode
-                  onNavigateCta={handleNavigateCta}
+                  prefersReducedMotion={prefersReducedMotion}
+                  tone="day"
+                  staticVisible={prefersReducedMotion}
                 />
               </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="relative z-10">
-          <div className="sticky top-[72px] z-10 h-[calc(100svh-72px)] w-full overflow-hidden pointer-events-none">
-            {/* Subtle top-right utility control & adaptive quality tier readout */}
-            <div className="mx-auto flex max-w-[1440px] items-center justify-end px-4 pt-3 sm:px-6 lg:px-10 lg:pt-4">
-              {isInteractive3DActive ? (
+
+              <p
+                id="hero-welcome-heading"
+                className="mt-3.5 max-w-[44ch] text-[clamp(0.95rem,1.25vw,1.1rem)] leading-relaxed text-foreground-muted"
+              >
+                {heroChapter.description}
+              </p>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setScenePaused((prev) => !prev)}
-                  aria-pressed={scenePaused}
-                  className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] font-medium shadow-2xs backdrop-blur-md transition focus-visible:outline-2 focus-visible:outline-offset-2 sm:text-[11px] ${
-                    activeTone === "dusk"
-                      ? "border-white/20 bg-[#141D2F]/68 text-[#FFFDF9] focus-visible:outline-white"
-                      : "border-foreground/12 bg-background/80 text-foreground-muted hover:text-foreground focus-visible:outline-foreground"
-                  }`}
+                  onClick={() => handleSelectChapter(1)}
+                  className="inline-flex items-center gap-2 rounded-full bg-foreground px-6 py-3 text-sm font-semibold text-background shadow-sm transition hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                 >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      scenePaused ? "bg-amber-500" : "bg-mint-accent"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  {scenePaused ? "Motion Paused" : "Live Campus Motion"}
+                  {heroChapter.cta?.label ?? "Explore the Campus"}
+                  <span aria-hidden="true">→</span>
                 </button>
-              ) : (
-                <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-foreground/12 bg-background/88 px-3 py-1 shadow-2xs backdrop-blur-md">
-                  <span className="font-mono text-[10px] text-foreground-muted sm:text-[11px]">
-                    Architectural Preview
-                  </span>
-                  {canManuallyLoad3D && (
-                    <button
-                      type="button"
-                      onClick={() => setUserOverride3D(true)}
-                      className="rounded-full bg-foreground px-2.5 py-0.5 text-[10px] font-semibold text-background transition hover:bg-foreground/90 sm:text-[11px]"
-                    >
-                      Load 3D Campus
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {STORY_CHAPTERS.map((chapter) => (
-              <ChapterOverlay
-                key={chapter.id}
-                chapter={chapter}
-                isActive={activeChapterIndex === chapter.index}
-                prefersReducedMotion={prefersReducedMotion}
-                onNavigateCta={handleNavigateCta}
-              />
-            ))}
-
-            {/* Chapter 06 Full-Viewport Opaque Visual Transition into #how-it-works */}
-            <div
-              ref={handoffCurtainRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-20 inset-x-0 bottom-0 z-30 bg-background will-change-[opacity]"
-              style={{ opacity: 0 }}
-            >
-              <div className="bg-pastel-mesh h-full w-full opacity-55" />
-            </div>
-          </div>
-
-          <div ref={cameraSpanRef} className="-mt-[calc(100svh-72px)]">
-            {STORY_CHAPTERS.slice(0, 5).map((chapter) => (
-              <div
-                key={chapter.id}
-                id={chapter.id}
-                className="pointer-events-none relative h-[82svh] md:h-[100svh]"
-              >
-                {chapter.anchorAliasId && (
-                  <span
-                    id={chapter.anchorAliasId}
-                    className="pointer-events-none absolute top-4 left-0 block scroll-mt-20"
-                    aria-hidden="true"
-                  />
-                )}
+                <button
+                  type="button"
+                  onClick={() => handleSelectChapter(2)}
+                  className="inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-background/75 px-5 py-3 text-sm font-semibold text-foreground transition hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                >
+                  Step Inside
+                </button>
               </div>
-            ))}
-
-            <div
-              ref={chapterSixBandRef}
-              id={STORY_CHAPTERS[5].id}
-              className="pointer-events-none h-[60svh] md:h-[75svh]"
-            />
+            </div>
           </div>
+        </section>
 
-          <div
-            ref={handoffBandRef}
-            aria-hidden="true"
-            className="pointer-events-none h-[28svh] md:h-[34svh]"
-          />
-        </div>
-      )}
+        {/* SECTION 02..07 HOMEPAGE CONTENT OVER PERSISTENT 3D STAGE */}
+        {children}
+      </div>
 
+      {/* Persistent 7-Section Architectural Rail */}
       <ChapterNavigationRail
         chapters={STORY_CHAPTERS}
         activeIndex={activeChapterIndex}
-        isVisible={railVisible}
-        tone={activeTone}
+        isVisible={isShellInView}
+        tone={activeChapter.tone}
         progressBarRef={railProgressBarRef}
         mobileProgressBarRef={mobileProgressBarRef}
         onSelectChapter={handleSelectChapter}
       />
-    </section>
+    </div>
   );
 }

@@ -98,20 +98,22 @@ npx --yes @gltf-transform/cli optimize campus-vegetation-raw.glb public/models/c
 
 | Output Asset | Raw Source Tri/File | Optimized File | Size (bytes) | Size (MB / KB) | Target Tier & Texture Cap |
 |---|---|---|---:|---:|---|
-| `public/models/campus/daycare-campus-high.glb` | 44.39 MB raw (`28,916` tris) | Draco + WebP | 6,003,892 | 6.00 MB | Tier 1 High (`2048px`) |
-| `public/models/campus/daycare-campus-medium.glb` | `daycare-campus-medium-raw.glb` (`21,997` tris) | Draco + WebP | 2,597,720 | 2.60 MB | Tier 2 Balanced (`1024px`) |
-| `public/models/campus/daycare-campus-low.glb` | `daycare-campus-low-raw.glb` (`15,389` tris) | Draco + WebP | 751,380 | 751.38 KB | Tier 3 Mobile (`512px`) |
+| `public/models/campus/daycare-campus-high.glb` | `daycare-campus-raw.glb` (`49.53 MB`) | Draco + WebP | 6,049,580 | 6.05 MB | Tier 1 High (`2048px`) |
+| `public/models/campus/daycare-campus-medium.glb` | `daycare-campus-medium-raw.glb` (`49.38 MB`) | Draco + WebP | 2,618,576 | 2.62 MB | Tier 2 Balanced (`1024px`) |
+| `public/models/campus/daycare-campus-low.glb` | `daycare-campus-low-raw.glb` (`49.19 MB`) | Draco + WebP | 765,828 | 765.83 KB | Tier 3 Mobile (`512px`) |
+| `public/models/interior/daycare-interior-high.glb` | `daycare-interior-raw.glb` (`44.12 MB`) | Draco + WebP | 4,005,472 | 4.01 MB | Tier 1 High Lazy-Loaded (`1024px`) |
+| `public/models/interior/daycare-interior-medium.glb` | `daycare-interior-medium-raw.glb` (`40.5 MB`) | Draco + WebP | 1,516,976 | 1.52 MB | Tier 2 Balanced Lazy-Loaded (`512px`) |
+| `public/models/interior/daycare-interior-low.glb` | `daycare-interior-low-raw.glb` (`37.64 MB`) | Draco + WebP | 1,287,508 | 1.29 MB | Tier 3 Mobile Lazy-Loaded (`512px`) |
 | `public/models/playground/timber-playground-high.glb` | 33.25 MB raw (`11,600` tris) | Draco + WebP | 2,564,888 | 2.56 MB | Tier 1 High (`1024px`) |
 | `public/models/playground/timber-playground-medium.glb` | `timber-playground-medium-raw.glb` (`8,424` tris) | Draco + WebP | 709,648 | 709.65 KB | Tier 2 Balanced (`512px`) |
 | `public/models/playground/timber-playground-low.glb` | `timber-playground-low-raw.glb` (`6,940` tris) | Draco + WebP | 704,424 | 704.42 KB | Tier 3 Mobile (`512px`) |
 | `public/models/campus/campus-vegetation.glb` | 30.36 MB raw (`118,301` tris) | Draco + WebP | 2,667,460 | 2.67 MB | Tier 1 & Tier 2 (`512px`) |
 | `public/models/campus/campus-vegetation-low.glb` | `campus-vegetation-low-raw.glb` (`50,093` tris) | Draco + WebP | 1,202,336 | 1.20 MB | Tier 3 Mobile (`256px`) |
-| `public/images/experience/campus-fallback.webp` | Blender EEVEE `1920×1080` render | WebP (`1600×900`) | 145,700 | 145.7 KB | Static / Reduced-Motion / Recovery |
-| `public/images/experience/campus-fallback.avif` | Blender EEVEE `1920×1080` render | AVIF (`1600×900`) | 142,387 | 142.4 KB | Responsive high-efficiency fallback |
+| `public/images/experience/campus-fallback.webp` | Blender EEVEE `1920×1080` render | WebP (`1600×900`) | 169,612 | 169.6 KB | Static / Reduced-Motion / Recovery |
+| `public/images/experience/campus-fallback.avif` | Blender EEVEE `1920×1080` render | AVIF (`1600×900`) | 145,416 | 145.4 KB | Responsive high-efficiency fallback |
 
-- **Tier 1 (Desktop High)**: `6,003,892 + 2,564,888 + 2,667,460 = 11,236,240` B (`11.24 MB`).
-- **Tier 2 (Tablet Balanced)**: `2,597,720 + 709,648 + 2,667,460 = 5,974,828` B (`5.97 MB`, `-46.8%` vs Tier 1).
-- **Tier 3 (Mobile Performance)**: `751,380 + 704,424 + 1,202,336 = 2,658,140` B (`2.66 MB`, `-76.3%` vs Tier 1).
+- **Initial Hero Payload (before Interior lazy-load)**: Tier 1 High `11.28 MB`, Tier 2 Balanced `6.00 MB`, Tier 3 Mobile `2.67 MB`.
+- **Full Interior Lazy-Load Addition (once scroll passes initial hero)**: Tier 1 `+4.01 MB`, Tier 2 `+1.52 MB`, Tier 3 `+1.29 MB`.
 
 ---
 

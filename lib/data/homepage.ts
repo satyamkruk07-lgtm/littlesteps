@@ -58,10 +58,10 @@ export const HERO_STORY_CHAPTERS: HeroStoryChapter[] = [
 ];
 
 export const HOMEPAGE_NAV_ITEMS: NavItem[] = [
-  { id: "about", label: "24×7 Vision", href: "#about" },
   { id: "how-it-works", label: "How It Works", href: "#how-it-works" },
+  { id: "explore-interior", label: "Interior", href: "#explore-interior" },
   { id: "daycare-preview", label: "Discovery", href: "#daycare-preview" },
-  { id: "why-little-steps", label: "Why Little Steps", href: "#why-little-steps" },
+  { id: "why-little-steps", label: "24×7 Vision", href: "#why-little-steps" },
   { id: "trust-safety", label: "Trust & Safety", href: "#trust-safety" },
 ];
 

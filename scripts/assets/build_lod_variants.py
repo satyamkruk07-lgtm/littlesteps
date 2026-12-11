@@ -37,12 +37,23 @@ def count_scene_tris() -> int:
     return total
 
 
-def decimate_object(obj: bpy.types.Object, ratio: float) -> None:
+def decimate_object(
+    obj: bpy.types.Object,
+    ratio: float,
+    cache: dict[str, bpy.types.Mesh] | None = None,
+) -> None:
     if obj.type != "MESH" or ratio >= 0.99:
         return
-    tri_count = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    orig_data = obj.data
+    if cache is not None and orig_data.name in cache:
+        obj.data = cache[orig_data.name]
+        return
+    tri_count = sum(len(p.vertices) - 2 for p in orig_data.polygons)
     if tri_count < 24:
         return
+    users = [o for o in bpy.data.objects if o.type == "MESH" and o.data == orig_data]
+    if len(users) > 1:
+        obj.data = orig_data.copy()
     mod = obj.modifiers.new(name="LOD_Decimate", type="DECIMATE")
     mod.decimate_type = "COLLAPSE"
     mod.ratio = max(0.05, ratio)
@@ -50,6 +61,10 @@ def decimate_object(obj: bpy.types.Object, ratio: float) -> None:
     obj.select_set(True)
     bpy.ops.object.modifier_apply(modifier="LOD_Decimate")
     obj.select_set(False)
+    if cache is not None:
+        cache[orig_data.name] = obj.data
+        for other in users:
+            other.data = obj.data
 
 
 def build_campus_lod(raw_path: Path, out_path: Path, tier: str) -> None:
@@ -150,6 +165,50 @@ def build_vegetation_low(raw_path: Path, out_path: Path) -> None:
     export_glb(str(out_path))
 
 
+def build_interior_lod(raw_path: Path, out_path: Path, tier: str) -> None:
+    clear_scene()
+    bpy.ops.import_scene.gltf(filepath=str(raw_path))
+    before_tris = count_scene_tris()
+    mesh_cache: dict[str, bpy.types.Mesh] = {}
+
+    to_remove: list[bpy.types.Object] = []
+    for obj in list(bpy.data.objects):
+        if obj.type != "MESH":
+            continue
+        name = obj.name
+        if tier == "medium":
+            if (
+                "Plant" in name
+                or "Calathea" in name
+                or "Books" in name
+                or "Sofa" in name
+                or "Ottoman" in name
+                or "Pillows" in name
+            ):
+                decimate_object(obj, 0.52, mesh_cache)
+            elif "Chair" in name or "Table" in name or "Stool" in name or "Shelf" in name:
+                decimate_object(obj, 0.62, mesh_cache)
+        elif tier == "low":
+            if (
+                name.startswith("Cubby_Bin_")
+                or name.startswith("Classroom_Cup_")
+                or name == "Reception_Desk_Frame"
+                or name == "Play_Mat_DuckToy"
+            ):
+                to_remove.append(obj)
+            elif "Plant" in name or "Calathea" in name or "Books" in name or "Pillows" in name:
+                decimate_object(obj, 0.34, mesh_cache)
+            else:
+                decimate_object(obj, 0.46, mesh_cache)
+
+    for obj in to_remove:
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+    after_tris = count_scene_tris()
+    print(f"[LOD] interior-{tier}: {before_tris:,} -> {after_tris:,} tris")
+    export_glb(str(out_path))
+
+
 def main() -> None:
     args = parse_args()
     raw_dir = Path(args.raw_dir)
@@ -157,12 +216,19 @@ def main() -> None:
     campus_raw = raw_dir / "daycare-campus-raw.glb"
     playground_raw = raw_dir / "timber-playground-raw.glb"
     veg_raw = raw_dir / "campus-vegetation-raw.glb"
+    interior_raw = raw_dir / "daycare-interior-raw.glb"
 
-    build_campus_lod(campus_raw, raw_dir / "daycare-campus-medium-raw.glb", "medium")
-    build_campus_lod(campus_raw, raw_dir / "daycare-campus-low-raw.glb", "low")
-    build_playground_lod(playground_raw, raw_dir / "timber-playground-medium-raw.glb", "medium")
-    build_playground_lod(playground_raw, raw_dir / "timber-playground-low-raw.glb", "low")
-    build_vegetation_low(veg_raw, raw_dir / "campus-vegetation-low-raw.glb")
+    if campus_raw.exists():
+        build_campus_lod(campus_raw, raw_dir / "daycare-campus-medium-raw.glb", "medium")
+        build_campus_lod(campus_raw, raw_dir / "daycare-campus-low-raw.glb", "low")
+    if playground_raw.exists():
+        build_playground_lod(playground_raw, raw_dir / "timber-playground-medium-raw.glb", "medium")
+        build_playground_lod(playground_raw, raw_dir / "timber-playground-low-raw.glb", "low")
+    if veg_raw.exists():
+        build_vegetation_low(veg_raw, raw_dir / "campus-vegetation-low-raw.glb")
+    if interior_raw.exists():
+        build_interior_lod(interior_raw, raw_dir / "daycare-interior-medium-raw.glb", "medium")
+        build_interior_lod(interior_raw, raw_dir / "daycare-interior-low-raw.glb", "low")
 
 
 if __name__ == "__main__":

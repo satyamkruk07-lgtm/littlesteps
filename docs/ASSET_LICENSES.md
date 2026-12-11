@@ -51,9 +51,31 @@ All seven PBR texture sets were downloaded via `scripts/assets/fetch_cc0_assets.
 
 ---
 
-## 4. Custom Repository-Authored Architectural Meshes
+## 4. Custom Repository-Authored Architectural & Interior Meshes
 
 | Deliverable | Generating Script | Notes |
 |---|---|---|
-| `public/models/campus/daycare-campus.glb` | `scripts/assets/build_daycare_campus.py` | Project-original contemporary two-story timber-and-glass daycare pavilion, entrance portal, veranda terrace, courtyard paving slabs, acoustic interior partitions, reading alcove tables, pendant lighting globes, and path bollards. |
-| `public/models/playground/timber-playground.glb` | `scripts/assets/build_timber_playground.py` | Project-original Robinia hardwood multi-level play decks, suspended plank bridge, embankment stainless-steel slide, twin A-portal swing bay (`SwingSeat_A`, `SwingSeat_B`), climbing ramp, and stepping-stump agility trail. |
+| `public/models/campus/daycare-campus-*.glb` | `scripts/assets/build_daycare_campus.py` | Project-original contemporary two-story timber-and-glass daycare pavilion, glazed west reading corner bay, open `2.1m` entrance sliding portal, veranda terrace, courtyard paving slabs, acoustic resting screen, pendant lighting globes, and path bollards. |
+| `public/models/interior/daycare-interior-*.glb` | `scripts/assets/build_daycare_interior.py` | Six furnished architectural interior zones: Reception & Cubby Lockers, Reading & Storytelling Corner (nordic timber bench, bouclé rug, bookshelves), Bright Classroom (tables, child chairs, shelving), Children's Activity Studio (easels, prep desk, kinetic mobile), Indoor Play Area (balance beam, tactile blocks, play mat), and Quiet Rest Nook (slatted oak cots, folded quilts, wall sconces). |
+| `public/models/playground/timber-playground-*.glb` | `scripts/assets/build_timber_playground.py` | Project-original Robinia hardwood multi-level play decks, suspended plank bridge, embankment stainless-steel slide, twin A-portal swing bay (`SwingSeat_A`, `SwingSeat_B`), climbing ramp, and stepping-stump agility trail. |
+
+---
+
+## 5. External Interior Props & Soft Textile Maps (`Poly Haven · CC0 1.0 Universal`)
+
+Embedded inside `public/models/interior/daycare-interior-*.glb` via `scripts/assets/fetch_cc0_interior_assets.py` (strictly excluding unused downloads):
+
+| Prop / Material Target | Source Slug | Official Source URL | License | Usage in Interior Pavilion |
+|---|---|---|---|---|
+| `Classroom_Chair_*` | School Chair (`SchoolChair_01`) | `https://polyhaven.com/a/SchoolChair_01` | CC0 1.0 Universal | Scaled to `0.62m` preschool seat height around round classroom tables. |
+| `Classroom_Table_*` | Round Wooden Table (`round_wooden_table_01`) | `https://polyhaven.com/a/round_wooden_table_01` | CC0 1.0 Universal | Scaled to `0.54m` child-height classroom activity tables. |
+| `Activity_Craft_Desk` | School Desk (`SchoolDesk_01`) | `https://polyhaven.com/a/SchoolDesk_01` | CC0 1.0 Universal | Studio prep bench paired with solid wooden stools (`wooden_stool_02`). |
+| `Classroom_Supply_Shelf` | Wooden Display Shelves (`wooden_display_shelves_01`) | `https://polyhaven.com/a/wooden_display_shelves_01` | CC0 1.0 Universal | Open classroom shelving displaying book sets. |
+| `Reading_Books_*` | Encyclopedia Book Set (`book_encyclopedia_set_01`) | `https://polyhaven.com/a/book_encyclopedia_set_01` | CC0 1.0 Universal | Hardcover book rows stocked inside Reading Corner shelves & front display stand. |
+| `Reception_Planter_Calathea`, `Classroom_Atrium_Plant` | Calathea (`calathea_orbifolia_01`), Potted Plant 02 (`potted_plant_02`) | `https://polyhaven.com/a/calathea_orbifolia_01`, `https://polyhaven.com/a/potted_plant_02` | CC0 1.0 Universal | Biophilic indoor greenery beside Reception counter and East atrium glazing. |
+| `Reception_Wall_Clock`, `Reception_Desk_Frame` | Wall Clock (`wall_clock`), Standing Picture Frame (`standing_picture_frame_01`) | `https://polyhaven.com/a/wall_clock`, `https://polyhaven.com/a/standing_picture_frame_01` | CC0 1.0 Universal | Arrival wall timepiece and welcome reception desktop detail. |
+| `Play_Mat_DuckToy` | Rubber Duck Toy (`rubber_duck_toy`) | `https://polyhaven.com/a/rubber_duck_toy` | CC0 1.0 Universal | Small tactile play prop resting on Indoor Play woven mat. |
+| `Mat_Rug_Reading`, `Mat_Rug_Play` / `Mat_Quilt_*` | Curly Teddy Natural (`curly_teddy_natural`), Cotton Jersey (`cotton_jersey`) | `https://polyhaven.com/a/curly_teddy_natural`, `https://polyhaven.com/a/cotton_jersey` | CC0 1.0 Universal | Plush bouclé reading rug, woven sage play mat, linen resting mattresses & folded quilts. |
+
+### Evaluated Asset Gap (Intentionally Omitted)
+- **3D Human Child & Caregiver Characters**: Evaluated CC0 rigged options (`human-base.blend`, `Quaternius-human-packs.blend`, `Quaternius-Modular-women.blend` from `mesh2motion-assets`). Visual Blender renders showed faceless crash-test mannequins or faceted flat-shaded low-poly characters, conflicting with the prompt's styling standards. No suitable high-quality stylized CC0 child/caregiver character pack was available, so placeholder human characters were intentionally omitted.

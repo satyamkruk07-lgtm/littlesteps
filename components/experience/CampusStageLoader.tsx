@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { RefObject } from "react";
+import type { InteriorZoneId } from "@/lib/experience/experience-store";
 import { useAdaptiveQuality } from "@/hooks/useAdaptiveQuality";
 import { HeroVisualFallback } from "@/components/experience/HeroVisualFallback";
 
@@ -18,6 +19,9 @@ const LazyCampusCanvasStage = dynamic(
 
 export interface CampusStageLoaderProps {
   scrollProgressRef: RefObject<number>;
+  activeInteriorZoneRef: RefObject<InteriorZoneId>;
+  isExploringInteriorRef: RefObject<boolean>;
+  shouldLoadInterior?: boolean;
   isActive?: boolean;
   paused?: boolean;
   userOverride3D?: boolean | null;
@@ -27,6 +31,9 @@ export interface CampusStageLoaderProps {
 
 export function CampusStageLoader({
   scrollProgressRef,
+  activeInteriorZoneRef,
+  isExploringInteriorRef,
+  shouldLoadInterior = false,
   isActive = true,
   paused = false,
   userOverride3D = null,
@@ -64,6 +71,9 @@ export function CampusStageLoader({
   return (
     <LazyCampusCanvasStage
       scrollProgressRef={scrollProgressRef}
+      activeInteriorZoneRef={activeInteriorZoneRef}
+      isExploringInteriorRef={isExploringInteriorRef}
+      shouldLoadInterior={shouldLoadInterior}
       qualityProfile={quality.profile}
       isActive={isActive}
       paused={paused}

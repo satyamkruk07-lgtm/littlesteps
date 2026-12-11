@@ -165,6 +165,9 @@ def main() -> None:
     mat_pavers = build_pbr_material("Mat_Courtyard_Pavers", tex["cobblestone_floor_07"], base_tint=(0.96, 0.94, 0.91, 1.0), roughness_factor=0.85, normal_strength=0.5)
     mat_plaster = build_pbr_material("Mat_Warm_LimePlaster", tex["clay_plaster"], base_tint=(0.98, 0.95, 0.9, 1.0), roughness_factor=0.82, normal_strength=0.32, use_ao=True)
     mat_oak = build_pbr_material("Mat_Nordic_Oak", tex["fine_grained_wood"], base_tint=(0.96, 0.88, 0.78, 1.0), roughness_factor=0.68, normal_strength=0.4)
+    # Warm honey-oak plank floor & bright soft gallery-cream exterior/interior walls
+    mat_floor_oak = build_pbr_material("Mat_Interior_NordicFloor", tex["brown_planks_09"], base_tint=(0.98, 0.94, 0.87, 1.0), roughness_factor=0.58, normal_strength=0.35)
+    mat_interior_wall = build_pbr_material("Mat_Interior_GalleryCream", tex["clay_plaster"], base_tint=(0.98, 0.96, 0.93, 1.0), roughness_factor=0.84, normal_strength=0.22)
     mat_cedar = build_pbr_material("Mat_Cedar_Cladding", tex["brown_planks_09"], base_tint=(0.98, 0.9, 0.82, 1.0), roughness_factor=0.72, normal_strength=0.5, use_ao=True)
     mat_mullion = build_pbr_material("Mat_Anodized_Bronze", None, base_tint=(0.14, 0.14, 0.15, 1.0), roughness_factor=0.34, metallic=0.75)
     mat_roof_zinc = build_pbr_material("Mat_StandingSeam_SandZinc", None, base_tint=(0.48, 0.46, 0.43, 1.0), roughness_factor=0.48, metallic=0.42)
@@ -225,21 +228,28 @@ def main() -> None:
     make_box("Pavilion_Plinth_Main", (18.6, 9.8, 0.34), (2.6, 8.1, 0.17), mat_concrete, col_shell, uv_scale=2.4, bevel=0.016)
     make_box("Pavilion_Entry_Threshold", (4.2, 1.4, 0.18), (0.0, 2.75, 0.09), mat_concrete, col_shell, rotation=(-0.09, 0, 0), uv_scale=1.8, bevel=0.012)
 
-    # Ground-floor Interior Warm Oak Slab & Ceiling Finish
-    make_box("Pavilion_Floor_Oak", (17.8, 8.8, 0.06), (2.6, 8.1, 0.36), mat_oak, col_interior, uv_scale=2.2, bevel=None)
+    # Ground-floor Interior Pale Nordic Oak Slab & Ceiling Finish
+    make_box("Pavilion_Floor_Oak", (17.8, 8.8, 0.06), (2.6, 8.1, 0.36), mat_floor_oak, col_interior, uv_scale=2.2, bevel=None)
 
-    # Structural Warm Lime-Plaster Cores (framing the glass walls rather than boxy cubes)
-    # West solid architectural core anchoring west glass wing & library backdrop
-    make_box("Pavilion_Core_WestWall", (3.2, 8.8, 3.65), (-4.7, 8.1, 2.15), mat_plaster, col_shell, uv_scale=2.5, bevel=0.018)
-    # Rear North insulated garden wall with vertical recessed windows
-    make_box("Pavilion_Core_NorthLeft", (8.2, 0.48, 3.65), (-0.8, 12.2, 2.15), mat_plaster, col_shell, uv_scale=2.5, bevel=0.016)
-    make_box("Pavilion_Core_NorthRight", (6.2, 0.48, 3.65), (8.4, 12.2, 2.15), mat_plaster, col_shell, uv_scale=2.5, bevel=0.016)
+    # Structural Warm Gallery Plaster Cores (perimeter insulated walls, keeping entire interior bright & sunlit)
+    # West architectural plaster wall (0.45m thick) + front glazed corner curtain bay for Reading Corner
+    make_box("Pavilion_Core_WestWall", (0.45, 7.6, 3.65), (-6.08, 8.5, 2.15), mat_interior_wall, col_shell, uv_scale=2.5, bevel=0.018)
+    # Rear North insulated garden wall with corner wing returns
+    make_box("Pavilion_Core_NorthLeft", (10.4, 0.48, 3.65), (-1.1, 12.2, 2.15), mat_interior_wall, col_shell, uv_scale=2.5, bevel=0.016)
+    make_box("Pavilion_Core_NorthRight", (6.2, 0.48, 3.65), (8.4, 12.2, 2.15), mat_interior_wall, col_shell, uv_scale=2.5, bevel=0.016)
     # East wing architectural wing wall + timber terrace overhang frame
-    make_box("Pavilion_Core_EastWingPier", (0.55, 6.2, 3.65), (11.2, 9.2, 2.15), mat_plaster, col_shell, uv_scale=2.4, bevel=0.016)
+    make_box("Pavilion_Core_EastWingPier", (0.55, 6.2, 3.65), (11.2, 9.2, 2.15), mat_interior_wall, col_shell, uv_scale=2.4, bevel=0.016)
 
-    # Ground-Floor Panoramic Curtain Walls (South main facade, East garden atrium, North clerestory)
-    # Central Double-Height Entrance Curtain Wall
-    build_curtain_wall("Facade_South_Entry", -3.0, 4.4, 3.7, 0.34, 3.45, bays=4, mat_mullion=mat_mullion, mat_glass=mat_glass, col=col_glass)
+    # Ground-Floor Panoramic Curtain Walls with an Open Central Double-Door Entrance Portal (-1.05..+1.05m)
+    # West Reading Nook glazed corner wall
+    build_curtain_wall("Facade_South_WestWing", -5.9, -3.05, 4.7, 0.34, 3.45, bays=2, mat_mullion=mat_mullion, mat_glass=mat_glass, col=col_glass)
+    # South Entrance Flanking Glazing + Upper Transom over open sliding portal
+    build_curtain_wall("Facade_South_EntryLeft", -3.0, -1.05, 3.7, 0.34, 3.45, bays=1, mat_mullion=mat_mullion, mat_glass=mat_glass, col=col_glass)
+    build_curtain_wall("Facade_South_EntryRight", 1.05, 4.4, 3.7, 0.34, 3.45, bays=2, mat_mullion=mat_mullion, mat_glass=mat_glass, col=col_glass)
+    build_curtain_wall("Facade_South_EntryTransom", -1.05, 1.05, 3.7, 2.72, 1.07, bays=1, mat_mullion=mat_mullion, mat_glass=mat_glass, col=col_glass)
+    # Recessed open sliding glass door panels parked cleanly beside portal piers
+    make_box("Entrance_DoorPanel_Left_Glass", (0.98, 0.03, 2.34), (-1.62, 3.6, 1.54), mat_glass, col_glass, uv_scale=1.5, bevel=None)
+    make_box("Entrance_DoorPanel_Right_Glass", (0.98, 0.03, 2.34), (1.62, 3.6, 1.54), mat_glass, col_glass, uv_scale=1.5, bevel=None)
     # East Atrium Glass Bay (recessed slightly under veranda canopy)
     build_curtain_wall("Facade_South_EastWing", 4.6, 10.9, 4.4, 0.34, 3.45, bays=3, mat_mullion=mat_mullion, mat_glass=mat_glass, col=col_glass)
     # East Glass Terrace Return Curtain Wall
@@ -298,24 +308,19 @@ def main() -> None:
     make_box("UpperStudio_Soffit", (15.8, 1.4, 0.06), (3.4, 4.0, 7.16), mat_oak, col_shell, uv_scale=2.0, bevel=None)
 
     # -------------------------------------------------------------------------
-    # 4. VISIBLE WARM INTERIOR SPACES (Seen through transparent glazing in Ch.02 & Ch.05)
+    # 4. ARCHITECTURAL SHELL INTERIOR PARTITIONS & PENDANT GLOBES
+    # (Detailed furnished 6-zone interior rooms live in daycare-interior-*.glb)
     # -------------------------------------------------------------------------
-    # Architectural Acoustic Oak Interior Divider Screen
+    # Architectural Acoustic Oak Partition framing Quiet Resting Nook cleanly at East Rear
     for slat_idx in range(10):
-        sx = 4.2
-        sy = 5.4 + slat_idx * 0.42
+        sx = 4.4
+        sy = 8.4 + slat_idx * 0.34
         make_box(f"Interior_OakPartition_{slat_idx}", (0.18, 0.08, 3.35), (sx, sy, 2.08), mat_oak, col_interior, uv_scale=1.2, bevel=0.006)
 
-    # Modern Interior Reading Alcove Tables + Cushioned Bench (visible in East glass corner!)
-    for tx, ty in [(0.4, 6.8), (6.8, 6.4), (8.2, 8.6)]:
-        make_box(f"Interior_TableTop_{tx:.0f}_{ty:.0f}", (1.5, 0.85, 0.05), (tx, ty, 0.86), mat_oak, col_interior, uv_scale=1.2, bevel=0.008)
-        make_cylinder(f"Interior_TableLegL_{tx:.0f}_{ty:.0f}", 0.04, 0.48, (tx - 0.55, ty, 0.6), mat_mullion, col_interior, vertices=12)
-        make_cylinder(f"Interior_TableLegR_{tx:.0f}_{ty:.0f}", 0.04, 0.48, (tx + 0.55, ty, 0.6), mat_mullion, col_interior, vertices=12)
-
-    # Warm Architectural Pendant Lamps suspended across double-height reception & reading hall
+    # Warm Architectural Pendant Lamps suspended across reception, classroom & reading hall
     pendant_locs = [
-        (-1.2, 6.0, 2.85), (0.6, 5.8, 2.95), (2.4, 6.2, 2.75),
-        (6.4, 6.2, 2.85), (8.4, 6.8, 2.9),
+        (-3.6, 7.4, 2.85), (0.6, 5.8, 2.95), (2.4, 6.4, 2.85),
+        (6.4, 6.2, 2.85), (8.6, 6.4, 2.9),
         (1.6, 6.6, 6.1), (4.2, 6.6, 6.1),
     ]
     for p_idx, (px, py, pz) in enumerate(pendant_locs):

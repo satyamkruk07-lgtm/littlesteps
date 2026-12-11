@@ -17,8 +17,8 @@ function PillarIcon({ id }: { id: string }) {
     case "round-the-clock":
       return (
         <svg
-          width="22"
-          height="22"
+          width="20"
+          height="20"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -34,8 +34,8 @@ function PillarIcon({ id }: { id: string }) {
     case "unified-capacity":
       return (
         <svg
-          width="22"
-          height="22"
+          width="20"
+          height="20"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -53,8 +53,8 @@ function PillarIcon({ id }: { id: string }) {
     case "minimal-child-data":
       return (
         <svg
-          width="22"
-          height="22"
+          width="20"
+          height="20"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -70,8 +70,8 @@ function PillarIcon({ id }: { id: string }) {
     default:
       return (
         <svg
-          width="22"
-          height="22"
+          width="20"
+          height="20"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -103,7 +103,7 @@ export function WhyLittleStepsSection() {
       gsap.from(".why-ribbon-row", {
         y: 22,
         opacity: 0,
-        duration: 0.65,
+        duration: 0.6,
         stagger: 0.1,
         ease: "power2.out",
         clearProps: "transform,opacity",
@@ -114,90 +114,96 @@ export function WhyLittleStepsSection() {
         },
       });
     },
-    { scope: sectionRef, dependencies: [prefersReducedMotion], revertOnUpdate: true },
+    {
+      scope: sectionRef,
+      dependencies: [prefersReducedMotion],
+      revertOnUpdate: true,
+    },
   );
 
   return (
     <section
       id="why-little-steps"
       ref={sectionRef}
-      className="border-b border-foreground/8 bg-background py-20 sm:py-24 lg:py-28"
+      className="pointer-events-none relative min-h-[100svh] py-16 pt-[38svh] sm:py-24 md:pt-28"
     >
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="grid gap-12 lg:grid-cols-12 lg:items-start lg:gap-16">
-          {/* Left Editorial Sticky Anchor */}
-          <div className="lg:sticky lg:top-28 lg:col-span-4">
-            <span className="inline-flex items-center gap-2 rounded-full border border-foreground/10 bg-surface px-3.5 py-1 font-mono text-xs font-medium text-foreground-muted">
-              Why Choose Little Steps
-            </span>
-            <h2 className="mt-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Warmth on the surface, engineering discipline underneath.
-            </h2>
-            <p className="mt-4 text-base leading-relaxed text-foreground-muted">
-              Families deserve clarity before booking a single hour, while educators deserve
-              tools that keep physical classroom ratios accurate at every hour of the day.
-            </p>
+      <span id="about" className="sr-only" aria-hidden="true" />
 
-            <div className="mt-8 rounded-3xl border border-foreground/10 bg-surface/80 p-5">
-              <p className="font-mono text-[11px] font-semibold text-foreground-muted uppercase">
-                Foundational Design Principle
-              </p>
-              <p className="mt-2 font-serif text-lg italic leading-snug text-foreground">
-                “Calm interfaces should make complex 24×7 scheduling feel effortless.”
-              </p>
-            </div>
+      <div className="mx-auto grid w-full max-w-[1440px] gap-8 px-4 sm:px-6 md:pr-20 lg:grid-cols-12 lg:items-start lg:px-10 lg:pr-24">
+        {/* Left Dusk Editorial Column (Content Left while Evening Campus Shifts Right) */}
+        <div className="pointer-events-auto rounded-[2rem] border border-white/14 bg-[#101829]/76 p-6 text-[#FFFDF9] shadow-[0_24px_75px_-34px_rgba(0,0,0,0.68)] backdrop-blur-xl sm:p-8 lg:col-span-7 xl:col-span-6">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/18 bg-white/10 px-3.5 py-1 font-mono text-xs font-medium text-[#FCE1C6]">
+            05 · 24×7 Care &amp; Architecture
+          </span>
+          <h2 className="mt-4 text-3xl font-bold tracking-tight text-[#FFFDF9] sm:text-4xl">
+            Care that fits the{" "}
+            <span className="font-serif font-medium italic text-[#F8C697]">
+              rhythm of your day.
+            </span>
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-[#D7E0F0] sm:text-base">
+            Families deserve clarity before booking a single hour, while educators deserve tools that
+            keep physical classroom ratios accurate from early dawn shifts to evening pickups.
+          </p>
+
+          <div className="mt-6 rounded-2xl border border-white/12 bg-white/6 p-4">
+            <p className="font-mono text-[10px] font-semibold text-[#FCE1C6] uppercase">
+              Foundational Design Principle
+            </p>
+            <p className="mt-1.5 font-serif text-base italic leading-snug text-[#FFFDF9] sm:text-lg">
+              “Calm interfaces should make complex 24×7 scheduling feel effortless.”
+            </p>
           </div>
 
-          {/* Right Editorial Horizontal Ribbon List (distinct visual rhythm vs grids) */}
-          <div className="divide-y divide-foreground/10 border-t border-b border-foreground/10 lg:col-span-8">
+          <div className="mt-6 divide-y divide-white/12 border-t border-white/12">
             {WHY_PILLARS.map((pillar, idx) => {
               const tone = TONE_STYLES[pillar.accentTone];
               return (
                 <article
                   key={pillar.id}
-                  className="why-ribbon-row grid gap-5 py-8 sm:grid-cols-12 sm:items-start sm:py-10"
+                  className="why-ribbon-row py-5 first:pt-5 last:pb-1"
                 >
-                  <div className="flex items-center gap-3.5 sm:col-span-4">
+                  <div className="flex items-center gap-3">
                     <div
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${tone.badge}`}
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone.badge}`}
                     >
                       <PillarIcon id={pillar.id} />
                     </div>
                     <div>
-                      <span className="block font-mono text-[11px] font-semibold text-foreground-muted">
-                        0{idx + 1}
+                      <span className="font-mono text-[10px] font-semibold text-[#CBD5E8]">
+                        0{idx + 1} · {pillar.eyebrow}
                       </span>
-                      <span
-                        className={`mt-0.5 inline-block rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ${tone.badge}`}
-                      >
-                        {pillar.eyebrow}
-                      </span>
+                      <h3 className="text-base font-bold tracking-tight text-[#FFFDF9] sm:text-lg">
+                        {pillar.title}
+                      </h3>
                     </div>
                   </div>
 
-                  <div className="sm:col-span-8">
-                    <h3 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                      {pillar.title}
-                    </h3>
-                    <p className="mt-2.5 text-sm leading-relaxed text-foreground-muted sm:text-base">
-                      {pillar.description}
-                    </p>
-                    <ul className="mt-4 flex flex-wrap gap-2">
-                      {pillar.detailPoints.map((point) => (
-                        <li
-                          key={point}
-                          className="inline-flex items-center gap-2 rounded-full border border-foreground/10 bg-surface px-3 py-1 text-xs font-medium text-foreground"
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} aria-hidden="true" />
-                          {point}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#D7E0F0] sm:text-sm">
+                    {pillar.description}
+                  </p>
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {pillar.detailPoints.map((point) => (
+                      <li
+                        key={point}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-white/14 bg-white/8 px-3 py-1 text-[11px] font-medium text-[#EEF3FA]"
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} aria-hidden="true" />
+                        {point}
+                      </li>
+                    ))}
+                  </ul>
                 </article>
               );
             })}
           </div>
+        </div>
+
+        {/* Right Open Architectural Viewport: Shifted Glowing Evening Building */}
+        <div className="hidden lg:sticky lg:top-28 lg:col-span-5 lg:flex lg:min-h-[420px] lg:items-end lg:justify-end xl:col-span-6">
+          <span className="rounded-full border border-white/18 bg-[#101829]/65 px-4 py-1.5 font-mono text-[11px] font-medium text-[#FCE1C6] shadow-2xs backdrop-blur-md">
+            05 · Evening Transition · Illuminated Campus Right
+          </span>
         </div>
       </div>
     </section>

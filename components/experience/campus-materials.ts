@@ -31,6 +31,37 @@ export function getFixtureCategory(
   return null;
 }
 
+export function prepareInteriorMaterials(
+  root: THREE.Object3D,
+): {
+  sconceMaterials: THREE.MeshStandardMaterial[];
+  disposableMaterials: THREE.Material[];
+} {
+  const sconceMaterials: THREE.MeshStandardMaterial[] = [];
+  const disposableMaterials: THREE.Material[] = [];
+
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.receiveShadow = true;
+    node.castShadow = false;
+
+    if (!node.name.startsWith("Interior_Sconce_")) return;
+    const srcMat = Array.isArray(node.material)
+      ? node.material[0]
+      : node.material;
+    if (!(srcMat instanceof THREE.MeshStandardMaterial)) return;
+
+    const cloned = srcMat.clone();
+    cloned.emissive = new THREE.Color("#ffcf8f");
+    cloned.emissiveIntensity = 0.35;
+    node.material = cloned;
+    disposableMaterials.push(cloned);
+    sconceMaterials.push(cloned);
+  });
+
+  return { sconceMaterials, disposableMaterials };
+}
+
 /**
  * Configures low-iron glazed curtain walls for crisp architectural reflections
  * and clones emissive fixture materials so evening intensity can animate safely

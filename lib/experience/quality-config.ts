@@ -7,6 +7,7 @@ export interface QualityTierProfile {
   deviceTier: DeviceTier;
   label: string;
   campusModelPath: string;
+  interiorModelPath: string;
   playgroundModelPath: string;
   vegetationModelPath: string;
   dpr: [number, number];
@@ -29,6 +30,7 @@ export const QUALITY_TIER_PROFILES: Record<
     deviceTier: "desktop",
     label: "Tier 1 · Desktop High",
     campusModelPath: "/models/campus/daycare-campus-high.glb",
+    interiorModelPath: "/models/interior/daycare-interior-high.glb",
     playgroundModelPath: "/models/playground/timber-playground-high.glb",
     vegetationModelPath: "/models/campus/campus-vegetation.glb",
     dpr: [1, 1.75],
@@ -39,13 +41,14 @@ export const QUALITY_TIER_PROFILES: Record<
     foliageTier: "desktop",
     allowForegroundDepth: true,
     allowPointerParallax: true,
-    maxTextureDescription: "2K campus · 1K playground · 512 vegetation",
+    maxTextureDescription: "2K campus · 1K interior & playground · 512 veg",
   },
   balanced: {
     id: "balanced",
     deviceTier: "tablet",
     label: "Tier 2 · Tablet Balanced",
     campusModelPath: "/models/campus/daycare-campus-medium.glb",
+    interiorModelPath: "/models/interior/daycare-interior-medium.glb",
     playgroundModelPath: "/models/playground/timber-playground-medium.glb",
     vegetationModelPath: "/models/campus/campus-vegetation.glb",
     dpr: [1, 1.35],
@@ -56,13 +59,14 @@ export const QUALITY_TIER_PROFILES: Record<
     foliageTier: "tablet",
     allowForegroundDepth: true,
     allowPointerParallax: true,
-    maxTextureDescription: "1K campus · 512 playground · 512 vegetation",
+    maxTextureDescription: "1K campus · 512 interior, playground & veg",
   },
   performance: {
     id: "performance",
     deviceTier: "mobile",
     label: "Tier 3 · Mobile Performance",
     campusModelPath: "/models/campus/daycare-campus-low.glb",
+    interiorModelPath: "/models/interior/daycare-interior-low.glb",
     playgroundModelPath: "/models/playground/timber-playground-low.glb",
     vegetationModelPath: "/models/campus/campus-vegetation-low.glb",
     dpr: [1, 1.1],
@@ -73,7 +77,7 @@ export const QUALITY_TIER_PROFILES: Record<
     foliageTier: "mobile",
     allowForegroundDepth: false,
     allowPointerParallax: false,
-    maxTextureDescription: "512px campus & playground · 256px vegetation",
+    maxTextureDescription: "512px campus, interior & playground · 256px veg",
   },
 };
 
