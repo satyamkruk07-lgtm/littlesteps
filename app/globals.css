@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fffdf9;
+  --surface: #fff6ec;
+  --surface-muted: #f7efe5;
+  --foreground: #1d2332;
+  --foreground-muted: #50586c;
+  --border-soft: rgba(29, 35, 50, 0.09);
+  --peach-soft: #ffe3d1;
+  --peach-accent: #e07a5f;
+  --mint-soft: #daf0e6;
+  --mint-accent: #3d8b6f;
+  --sky-soft: #deecfb;
+  --sky-accent: #3b76ad;
+  --lavender-soft: #ebe4fb;
+  --lavender-accent: #6c56ad;
+  --sun-soft: #fbf0c9;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-foreground: var(--foreground);
+  --color-foreground-muted: var(--foreground-muted);
+  --color-peach-soft: var(--peach-soft);
+  --color-peach-accent: var(--peach-accent);
+  --color-mint-soft: var(--mint-soft);
+  --color-mint-accent: var(--mint-accent);
+  --color-sky-soft: var(--sky-soft);
+  --color-sky-accent: var(--sky-accent);
+  --color-lavender-soft: var(--lavender-soft);
+  --color-lavender-accent: var(--lavender-accent);
+  --color-sun-soft: var(--sun-soft);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+html {
+  background-color: var(--background);
+  color: var(--foreground);
+  scroll-behavior: smooth;
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Soft storybook ambient surface texture */
+.bg-pastel-mesh {
+  background-image:
+    radial-gradient(60% 50% at 12% 10%, rgba(255, 227, 209, 0.55) 0%, transparent 72%),
+    radial-gradient(50% 45% at 88% 14%, rgba(218, 240, 230, 0.55) 0%, transparent 70%),
+    radial-gradient(45% 45% at 72% 82%, rgba(222, 236, 251, 0.45) 0%, transparent 72%),
+    radial-gradient(40% 40% at 18% 85%, rgba(235, 228, 251, 0.45) 0%, transparent 70%);
+}
+
+@keyframes gentle-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.animate-gentle-float {
+  animation: gentle-float 6.5s ease-in-out infinite;
+}
+
+.animate-gentle-float-slow {
+  animation: gentle-float 8.5s ease-in-out infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-gentle-float,
+  .animate-gentle-float-slow {
+    animation: none !important;
+    transform: none !important;
+  }
+}
