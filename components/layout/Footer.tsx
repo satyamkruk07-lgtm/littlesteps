@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { HOMEPAGE_NAV_ITEMS } from "@/lib/data/homepage";
-import { BrandLogoMark } from "@/components/layout/Navbar";
+import { BrandLogoMark } from "@/components/layout/BrandLogoMark";
 import { useSmoothScroll } from "@/components/providers/SmoothScrollProvider";
 
 export function Footer() {
@@ -56,13 +57,35 @@ export function Footer() {
 
             <div>
               <h2 className="text-xs font-semibold tracking-wider text-foreground uppercase">
-                Care Windows
+                Account Access
               </h2>
               <ul className="mt-3.5 space-y-2.5 text-sm text-foreground-muted">
-                <li>Early Morning Drop-In</li>
-                <li>Standard Daytime Care</li>
-                <li>Twilight Extended Hours</li>
-                <li>Overnight &amp; Monthly Plans</li>
+                <li>
+                  <Link href="/login" className="transition hover:text-foreground focus-visible:underline">
+                    Sign In
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/signup" className="transition hover:text-foreground focus-visible:underline">
+                    Parent Registration
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/signup?role=provider"
+                    className="transition hover:text-foreground focus-visible:underline"
+                  >
+                    Provider Application
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/forgot-password"
+                    className="transition hover:text-foreground focus-visible:underline"
+                  >
+                    Reset Password
+                  </Link>
+                </li>
               </ul>
             </div>
 

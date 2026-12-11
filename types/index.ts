@@ -1,4 +1,15 @@
-export type { AppRole, VerifiedAuthClaims } from "./auth";
+export type {
+  AppRole,
+  AuthContext,
+  AuthenticatedRoleContext,
+  ProviderProfileRecord,
+  PublicSignupRole,
+  ResolvedRole,
+  SchemaResolutionStatus,
+  UserProfileRecord,
+  VerificationStatus,
+  VerifiedAuthClaims,
+} from "./auth";
 export type {
   CareBookingMode,
   ChildAgeBand,

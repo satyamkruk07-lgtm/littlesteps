@@ -1,28 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { BrandLogoMark } from "@/components/layout/BrandLogoMark";
 import { HOMEPAGE_NAV_ITEMS } from "@/lib/data/homepage";
 import { useExperienceUiState } from "@/lib/experience/experience-store";
 import { useSmoothScroll } from "@/components/providers/SmoothScrollProvider";
 
-export function BrandLogoMark() {
-  return (
-    <svg
-      width="32"
-      height="32"
-      viewBox="0 0 36 36"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect width="36" height="36" rx="12" fill="#FFF3EB" />
-      <rect x="7" y="20" width="9" height="9" rx="3" fill="#B8E0D2" />
-      <rect x="14" y="13" width="9" height="16" rx="3" fill="#F4A588" />
-      <circle cx="24" cy="11" r="4.5" fill="#FBE18D" />
-    </svg>
-  );
-}
+export { BrandLogoMark };
 
 export function Navbar() {
   const { scrollToTarget } = useSmoothScroll();
@@ -171,7 +156,17 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="hidden items-center lg:flex">
+        <div className="hidden items-center gap-2 lg:flex">
+          <Link
+            href="/login"
+            className={`pointer-events-auto inline-flex items-center rounded-full border px-4 py-2.5 text-sm font-medium backdrop-blur-md transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 ${glassPillTone} ${
+              isDusk
+                ? "hover:bg-white/15 focus-visible:outline-[#FFFDF9]"
+                : "hover:bg-[#FFFDF9]/80 focus-visible:outline-foreground"
+            }`}
+          >
+            Sign In
+          </Link>
           <a
             href="#daycare-preview"
             onClick={(event) => {
@@ -273,6 +268,30 @@ export function Navbar() {
               isDusk ? "border-white/12" : "border-foreground/10"
             }`}
           >
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/login"
+                onClick={() => setMobileOpen(false)}
+                className={`flex items-center justify-center rounded-full border px-4 py-2.5 text-sm font-semibold ${
+                  isDusk
+                    ? "border-white/20 bg-white/10 text-[#FFFDF9]"
+                    : "border-foreground/15 bg-background text-foreground"
+                }`}
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/signup"
+                onClick={() => setMobileOpen(false)}
+                className={`flex items-center justify-center rounded-full border px-4 py-2.5 text-sm font-semibold ${
+                  isDusk
+                    ? "border-white/20 bg-white/10 text-[#FFFDF9]"
+                    : "border-foreground/15 bg-surface text-foreground"
+                }`}
+              >
+                Register
+              </Link>
+            </div>
             <a
               href="#daycare-preview"
               onClick={(event) => {

@@ -1,17 +1,23 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isProtectedPath, sanitizeInternalRedirect } from "@/lib/auth/redirects";
 import { getSupabaseEnv } from "./env";
 
+export const EPHEMERAL_SESSION_COOKIE = "ls_session_ephemeral";
+
 /**
- * Refreshes the Supabase Auth cookie session on incoming requests and validates
- * JWT claims via `supabase.auth.getClaims()`.
+ * Refreshes the Supabase Auth cookie session on incoming requests, validates
+ * JWT claims via `supabase.auth.getClaims()`, and performs an optimistic
+ * unauthenticated redirect for protected `/parent`, `/provider`, and `/admin` routes.
  *
- * Returns the `NextResponse` carrying updated request/response cookies and
- * anti-caching headers so browser and server stay synchronized.
+ * Role verification itself is performed securely against the database inside
+ * Server Components, Layouts, Server Actions, and Route Handlers (`lib/auth/roles.ts`).
  */
 export async function updateSession(request: NextRequest) {
   const { url, publishableKey } = getSupabaseEnv();
   const appliedHeaders: Record<string, string> = {};
+  const isEphemeral =
+    request.cookies.get(EPHEMERAL_SESSION_COOKIE)?.value === "1";
 
   let supabaseResponse = NextResponse.next({
     request,
@@ -38,7 +44,10 @@ export async function updateSession(request: NextRequest) {
         });
 
         cookiesToSet.forEach(({ name, value, options }) => {
-          supabaseResponse.cookies.set(name, value, options);
+          const effectiveOptions = isEphemeral
+            ? { ...options, maxAge: undefined, expires: undefined }
+            : options;
+          supabaseResponse.cookies.set(name, value, effectiveOptions);
         });
 
         Object.assign(appliedHeaders, headers);
@@ -52,7 +61,28 @@ export async function updateSession(request: NextRequest) {
   // Do not execute logic between `createServerClient` and `getClaims()`.
   // `getClaims()` validates the JWT signature (locally via JWKS for asymmetric
   // signing keys) and refreshes expired sessions via `setAll`.
-  await supabase.auth.getClaims();
+  const { data, error } = await supabase.auth.getClaims();
+  const hasAuthenticatedUser = !error && Boolean(data?.claims?.sub);
+  const { pathname, search } = request.nextUrl;
+
+  if (isProtectedPath(pathname) && !hasAuthenticatedUser) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    const requestedPath = sanitizeInternalRedirect(`${pathname}${search}`);
+    loginUrl.search = requestedPath
+      ? `?next=${encodeURIComponent(requestedPath)}`
+      : "";
+
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    Object.entries(appliedHeaders).forEach(([key, value]) => {
+      redirectResponse.headers.set(key, value);
+    });
+    redirectResponse.headers.set("Cache-Control", "private, no-store");
+    return redirectResponse;
+  }
 
   return supabaseResponse;
 }
