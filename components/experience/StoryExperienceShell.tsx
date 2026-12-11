@@ -46,7 +46,6 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
   const [isShellInView, setIsShellInView] = useState(true);
   const [isFooterCoveringStage, setIsFooterCoveringStage] = useState(false);
   const [shouldLoadInterior, setShouldLoadInterior] = useState(false);
-  const [scenePaused, setScenePaused] = useState(false);
   const [userOverride3D, setUserOverride3D] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -68,12 +67,6 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
     (prefersReducedMotion || (isShellInView && !isFooterCoveringStage));
 
   const activeChapter = STORY_CHAPTERS[activeChapterIndex] ?? STORY_CHAPTERS[0];
-
-  const canManuallyLoad3D =
-    !prefersReducedMotion &&
-    quality.isHydrated &&
-    quality.hasWebGL &&
-    !isInteractive3DActive;
 
   // Phase 3C: Keep persistent Canvas active across ALL 7 sections; sleep once Footer becomes prominent
   useEffect(() => {
@@ -300,7 +293,6 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
           isExploringInteriorRef={isExploringInteriorRef}
           shouldLoadInterior={shouldLoadInterior}
           isActive={isStageActive}
-          paused={scenePaused}
           userOverride3D={userOverride3D}
           onActivate3D={() => setUserOverride3D(true)}
           showStatusPill={false}
@@ -313,53 +305,10 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
         <section
           id={heroChapter.id}
           aria-labelledby="hero-welcome-heading"
-          className="relative flex min-h-[100svh] flex-col justify-between px-4 pt-20 pb-28 sm:px-6 md:pb-24 lg:px-10"
+          className="relative flex min-h-[100svh] flex-col justify-end px-4 pt-24 pb-28 sm:px-6 md:justify-center md:pb-24 lg:px-10"
         >
-          {/* Top-right subtle motion utility bar */}
-          <div className="mx-auto flex w-full max-w-[1440px] items-center justify-end">
-            {prefersReducedMotion ? (
-              <span className="rounded-full border border-foreground/12 bg-background/72 px-3.5 py-1 font-mono text-[11px] text-foreground-muted shadow-2xs backdrop-blur-md">
-                Reduced motion active · Static architectural overview
-              </span>
-            ) : isInteractive3DActive ? (
-              <button
-                type="button"
-                onClick={() => setScenePaused((prev) => !prev)}
-                aria-pressed={scenePaused}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] font-medium shadow-2xs backdrop-blur-md transition focus-visible:outline-2 focus-visible:outline-offset-2 sm:text-[11px] ${
-                  activeChapter.tone === "dusk"
-                    ? "border-white/20 bg-[#141D2F]/68 text-[#FFFDF9] focus-visible:outline-white"
-                    : "border-foreground/12 bg-[#FFFDF9]/56 text-foreground-muted hover:text-foreground focus-visible:outline-foreground"
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    scenePaused ? "bg-amber-500" : "bg-mint-accent"
-                  }`}
-                  aria-hidden="true"
-                />
-                {scenePaused ? "Motion Paused" : "Live Campus Motion"}
-              </button>
-            ) : (
-              <div className="inline-flex items-center gap-2 rounded-full border border-foreground/12 bg-background/80 px-3 py-1 shadow-2xs backdrop-blur-md">
-                <span className="font-mono text-[10px] text-foreground-muted sm:text-[11px]">
-                  Architectural Preview
-                </span>
-                {canManuallyLoad3D && (
-                  <button
-                    type="button"
-                    onClick={() => setUserOverride3D(true)}
-                    className="rounded-full bg-foreground px-2.5 py-0.5 text-[10px] font-semibold text-background transition hover:bg-foreground/90 sm:text-[11px]"
-                  >
-                    Load 3D Campus
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
           {/* Editorial Welcome Card positioned cleanly so campus + playground stay visible */}
-          <div className="mx-auto mt-[34svh] w-full max-w-[1440px] md:my-auto md:pt-8">
+          <div className="mx-auto mt-[36svh] w-full max-w-[1440px] md:my-auto md:pt-8">
             <div className="max-w-xl rounded-[2rem] border border-foreground/10 bg-gradient-to-br from-[#FFFDF9]/84 via-[#FAF4EC]/72 to-[#FFFDF9]/46 p-6 shadow-[0_24px_65px_-34px_rgba(29,35,50,0.22)] backdrop-blur-xl sm:p-8">
               <span className="inline-flex items-center gap-2 rounded-full border border-foreground/12 bg-background/80 px-3.5 py-1 font-mono text-[11px] font-semibold tracking-wide text-foreground-muted uppercase">
                 <span className="h-1.5 w-1.5 rounded-full bg-peach-accent" aria-hidden="true" />
