@@ -33,6 +33,9 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
+# local manual operator SQL scripts (may reference user emails/IDs)
+/supabase/manual/
+
 # vercel
 .vercel
 
