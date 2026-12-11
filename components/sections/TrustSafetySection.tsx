@@ -60,7 +60,7 @@ export function TrustSafetySection() {
     <section
       id="trust-safety"
       ref={sectionRef}
-      className="pointer-events-none relative flex min-h-[100svh] items-center pt-[40svh] pb-16 sm:pb-24 md:pt-28"
+      className="pointer-events-none relative flex min-h-[100svh] items-center pt-[40svh] pb-28 sm:pb-24 md:pt-28"
     >
       <div className="mx-auto grid w-full max-w-[1440px] gap-8 px-4 sm:px-6 md:pr-20 lg:grid-cols-12 lg:items-center lg:px-10 lg:pr-24">
         {/* Left Open Architectural Viewport: Warm Organized Interior Close-Up */}

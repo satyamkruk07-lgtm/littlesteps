@@ -167,7 +167,7 @@ def main() -> None:
     mat_oak = build_pbr_material("Mat_Nordic_Oak", tex["fine_grained_wood"], base_tint=(0.96, 0.88, 0.78, 1.0), roughness_factor=0.68, normal_strength=0.4)
     # Warm honey-oak plank floor & bright soft gallery-cream exterior/interior walls
     mat_floor_oak = build_pbr_material("Mat_Interior_NordicFloor", tex["brown_planks_09"], base_tint=(0.98, 0.94, 0.87, 1.0), roughness_factor=0.58, normal_strength=0.35)
-    mat_interior_wall = build_pbr_material("Mat_Interior_GalleryCream", tex["clay_plaster"], base_tint=(0.98, 0.96, 0.93, 1.0), roughness_factor=0.84, normal_strength=0.22)
+    mat_interior_wall = build_pbr_material("Mat_Interior_GalleryCream", {"maps": {"Rough": tex["clay_plaster"]["maps"].get("Rough", {}), "nor_gl": tex["clay_plaster"]["maps"].get("nor_gl", {})}}, base_tint=(0.94, 0.90, 0.84, 1.0), roughness_factor=0.84, normal_strength=0.22)
     mat_cedar = build_pbr_material("Mat_Cedar_Cladding", tex["brown_planks_09"], base_tint=(0.98, 0.9, 0.82, 1.0), roughness_factor=0.72, normal_strength=0.5, use_ao=True)
     mat_mullion = build_pbr_material("Mat_Anodized_Bronze", None, base_tint=(0.14, 0.14, 0.15, 1.0), roughness_factor=0.34, metallic=0.75)
     mat_roof_zinc = build_pbr_material("Mat_StandingSeam_SandZinc", None, base_tint=(0.48, 0.46, 0.43, 1.0), roughness_factor=0.48, metallic=0.42)

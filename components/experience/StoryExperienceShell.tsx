@@ -44,6 +44,7 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
 
   const [activeChapterIndex, setActiveChapterIndex] = useState(0);
   const [isShellInView, setIsShellInView] = useState(true);
+  const [isFooterCoveringStage, setIsFooterCoveringStage] = useState(false);
   const [shouldLoadInterior, setShouldLoadInterior] = useState(false);
   const [scenePaused, setScenePaused] = useState(false);
   const [userOverride3D, setUserOverride3D] = useState<boolean | null>(null);
@@ -63,7 +64,8 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
     (userOverride3D ?? quality.shouldEnable3D);
 
   const isStageActive =
-    isInteractive3DActive && (prefersReducedMotion || isShellInView);
+    isInteractive3DActive &&
+    (prefersReducedMotion || (isShellInView && !isFooterCoveringStage));
 
   const activeChapter = STORY_CHAPTERS[activeChapterIndex] ?? STORY_CHAPTERS[0];
 
@@ -73,14 +75,14 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
     quality.hasWebGL &&
     !isInteractive3DActive;
 
-  // Phase 3C: Keep persistent Canvas active across ALL 7 sections; sleep once scrolled past Discover Finale onto Footer
+  // Phase 3C: Keep persistent Canvas active across ALL 7 sections; sleep once Footer becomes prominent
   useEffect(() => {
     const el = shellRef.current;
     if (!el || typeof IntersectionObserver === "undefined") {
       return;
     }
 
-    const observer = new IntersectionObserver(
+    const shellObserver = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
@@ -92,8 +94,28 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
       },
     );
 
-    observer.observe(el);
-    return () => observer.disconnect();
+    shellObserver.observe(el);
+
+    const footerEl = document.querySelector("footer");
+    let footerObserver: IntersectionObserver | null = null;
+    if (footerEl) {
+      footerObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          setIsFooterCoveringStage(entry.intersectionRatio >= 0.4);
+        },
+        {
+          threshold: [0, 0.25, 0.4, 0.7],
+        },
+      );
+      footerObserver.observe(footerEl);
+    }
+
+    return () => {
+      shellObserver.disconnect();
+      footerObserver?.disconnect();
+    };
   }, []);
 
   const measureSectionOffsets = useCallback(() => {
@@ -291,7 +313,7 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
         <section
           id={heroChapter.id}
           aria-labelledby="hero-welcome-heading"
-          className="relative flex min-h-[100svh] flex-col justify-between px-4 pt-20 pb-24 sm:px-6 lg:px-10"
+          className="relative flex min-h-[100svh] flex-col justify-between px-4 pt-20 pb-28 sm:px-6 md:pb-24 lg:px-10"
         >
           {/* Top-right subtle motion utility bar */}
           <div className="mx-auto flex w-full max-w-[1440px] items-center justify-end">
@@ -391,7 +413,7 @@ export function StoryExperienceShell({ children }: StoryExperienceShellProps) {
       <ChapterNavigationRail
         chapters={STORY_CHAPTERS}
         activeIndex={activeChapterIndex}
-        isVisible={isShellInView}
+        isVisible={isShellInView && !isFooterCoveringStage}
         tone={activeChapter.tone}
         progressBarRef={railProgressBarRef}
         mobileProgressBarRef={mobileProgressBarRef}

@@ -98,9 +98,9 @@ npx --yes @gltf-transform/cli optimize campus-vegetation-raw.glb public/models/c
 
 | Output Asset | Raw Source Tri/File | Optimized File | Size (bytes) | Size (MB / KB) | Target Tier & Texture Cap |
 |---|---|---|---:|---:|---|
-| `public/models/campus/daycare-campus-high.glb` | `daycare-campus-raw.glb` (`49.53 MB`) | Draco + WebP | 6,049,580 | 6.05 MB | Tier 1 High (`2048px`) |
-| `public/models/campus/daycare-campus-medium.glb` | `daycare-campus-medium-raw.glb` (`49.38 MB`) | Draco + WebP | 2,618,576 | 2.62 MB | Tier 2 Balanced (`1024px`) |
-| `public/models/campus/daycare-campus-low.glb` | `daycare-campus-low-raw.glb` (`49.19 MB`) | Draco + WebP | 765,828 | 765.83 KB | Tier 3 Mobile (`512px`) |
+| `public/models/campus/daycare-campus-high.glb` | `daycare-campus-raw.glb` (`49.53 MB`) | Draco + WebP | 6,049,548 | 6.05 MB | Tier 1 High (`2048px`) |
+| `public/models/campus/daycare-campus-medium.glb` | `daycare-campus-medium-raw.glb` (`49.38 MB`) | Draco + WebP | 2,618,572 | 2.62 MB | Tier 2 Balanced (`1024px`) |
+| `public/models/campus/daycare-campus-low.glb` | `daycare-campus-low-raw.glb` (`49.19 MB`) | Draco + WebP | 765,956 | 765.96 KB | Tier 3 Mobile (`512px`) |
 | `public/models/interior/daycare-interior-high.glb` | `daycare-interior-raw.glb` (`44.12 MB`) | Draco + WebP | 4,005,472 | 4.01 MB | Tier 1 High Lazy-Loaded (`1024px`) |
 | `public/models/interior/daycare-interior-medium.glb` | `daycare-interior-medium-raw.glb` (`40.5 MB`) | Draco + WebP | 1,516,976 | 1.52 MB | Tier 2 Balanced Lazy-Loaded (`512px`) |
 | `public/models/interior/daycare-interior-low.glb` | `daycare-interior-low-raw.glb` (`37.64 MB`) | Draco + WebP | 1,287,508 | 1.29 MB | Tier 3 Mobile Lazy-Loaded (`512px`) |

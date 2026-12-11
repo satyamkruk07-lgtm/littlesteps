@@ -69,7 +69,7 @@ export function HowItWorksSection() {
     <section
       id="how-it-works"
       ref={sectionRef}
-      className="pointer-events-none relative flex min-h-[100svh] items-center pt-[38svh] pb-16 sm:pb-24 md:pt-28 md:pb-24"
+      className="pointer-events-none relative flex min-h-[100svh] items-center pt-[38svh] pb-28 sm:pb-24 md:pt-28 md:pb-24"
     >
       <div className="mx-auto grid w-full max-w-[1440px] gap-8 px-4 sm:px-6 md:pr-20 lg:grid-cols-12 lg:items-center lg:px-10 lg:pr-24">
         {/* Left Open Architectural Viewport: Shifted 3D Campus Lives Here */}

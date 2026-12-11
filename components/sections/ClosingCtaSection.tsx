@@ -9,7 +9,7 @@ export function ClosingCtaSection() {
     <section
       id="discover-campus"
       aria-labelledby="discover-campus-heading"
-      className="pointer-events-none relative flex min-h-[96svh] flex-col justify-end pt-[42svh] pb-16 sm:pt-[48svh] sm:pb-24"
+      className="pointer-events-none relative flex min-h-[96svh] flex-col justify-end pt-[42svh] pb-28 sm:pt-[48svh] sm:pb-24"
     >
       <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 md:pr-20 lg:px-10 lg:pr-24">
         <div className="pointer-events-auto relative mx-auto max-w-3xl overflow-hidden rounded-[2rem] border border-foreground/12 bg-[#FFFDF9]/84 px-6 py-10 text-center shadow-[0_24px_65px_-34px_rgba(29,35,50,0.24)] backdrop-blur-xl sm:px-12 sm:py-12">

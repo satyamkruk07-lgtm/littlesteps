@@ -64,7 +64,7 @@ export function ScrollCameraRig({
     const camera = state.camera;
     const size = state.size;
 
-    const safeDelta = Math.min(delta, 0.05);
+    const safeDelta = Math.min(delta, 0.08);
     const targetProgress = THREE.MathUtils.clamp(
       scrollProgressRef.current ?? 0,
       0,
@@ -86,7 +86,7 @@ export function ScrollCameraRig({
     const smoothedProgress = THREE.MathUtils.damp(
       smoothedProgressRef.current,
       targetProgress,
-      4.8,
+      10.5,
       safeDelta,
     );
     smoothedProgressRef.current = smoothedProgress;
@@ -100,7 +100,7 @@ export function ScrollCameraRig({
     interiorBlendRef.current = THREE.MathUtils.damp(
       interiorBlendRef.current,
       exploreInteriorActive ? 1 : 0,
-      3.8,
+      8.0,
       safeDelta,
     );
 
@@ -154,7 +154,7 @@ export function ScrollCameraRig({
     smoothedShiftXRef.current = THREE.MathUtils.damp(
       smoothedShiftXRef.current,
       desiredShiftX,
-      4.2,
+      8.5,
       safeDelta,
     );
 
@@ -206,19 +206,19 @@ export function ScrollCameraRig({
       THREE.MathUtils.damp(
         camera.position.x,
         scratch.adjustedPos.x,
-        5.0,
+        9.5,
         safeDelta,
       ),
       THREE.MathUtils.damp(
         camera.position.y,
         scratch.adjustedPos.y,
-        5.0,
+        9.5,
         safeDelta,
       ),
       THREE.MathUtils.damp(
         camera.position.z,
         scratch.adjustedPos.z,
-        5.0,
+        9.5,
         safeDelta,
       ),
     );
@@ -227,19 +227,19 @@ export function ScrollCameraRig({
       THREE.MathUtils.damp(
         smoothedLookAtRef.current.x,
         scratch.adjustedTarget.x,
-        5.4,
+        10.0,
         safeDelta,
       ),
       THREE.MathUtils.damp(
         smoothedLookAtRef.current.y,
         scratch.adjustedTarget.y,
-        5.4,
+        10.0,
         safeDelta,
       ),
       THREE.MathUtils.damp(
         smoothedLookAtRef.current.z,
         scratch.adjustedTarget.z,
-        5.4,
+        10.0,
         safeDelta,
       ),
     );
