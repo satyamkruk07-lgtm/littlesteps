@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { ErrorState } from "@/components/parent/ErrorState";
 import { LoadingState } from "@/components/parent/LoadingState";
 import { ArrowLeftIcon, MapPinIcon } from "@/components/parent/ParentIcons";
@@ -23,6 +24,7 @@ async function AdminCenterDetailContent({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await io();
   const [, { id }] = await Promise.all([
     requireRole(["admin"], { nextPath: "/admin/daycare-centres" }),
     params,

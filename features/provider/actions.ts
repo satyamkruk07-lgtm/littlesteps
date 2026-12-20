@@ -13,6 +13,10 @@ import {
 } from "@/lib/parent/validation";
 import { sanitizeUploadFilename } from "@/lib/provider/format";
 import {
+  sendAdminNotificationEmail,
+  type AdminEmailDispatchResult,
+} from "@/lib/email/admin-notifications";
+import {
   ALLOWED_DOCUMENT_MIMES,
   isValidDocumentType,
   MAX_DOCUMENT_SIZE_BYTES,
@@ -75,6 +79,20 @@ function mapProviderDbError(message: string | undefined, fallback: string): stri
   return fallback;
 }
 
+function formatAdminAlertNote(result: AdminEmailDispatchResult): string {
+  if (result.status === "sent") {
+    return " Administrator email alert has been queued for review.";
+  }
+  return " Your request is saved in the review queue (automatic email alert could not be dispatched right now).";
+}
+
+function resolveProviderDisplayName(context: {
+  profile: { full_name: string } | null;
+  email: string | null;
+}): string {
+  return context.profile?.full_name?.trim() || context.email || "Provider";
+}
+
 export async function saveProviderApplicationAction(
   _prevState: ProviderOnboardingActionState,
   formData: FormData,
@@ -102,28 +120,43 @@ export async function saveProviderApplicationAction(
 
   if (!existing) {
     // RLS & DB trigger force verification_status = 'pending' and verified_* = NULL.
-    const { error } = await auth.supabase.from("provider_profiles").insert({
-      user_id: auth.context.userId,
-      organization_name: parsed.data.organizationName,
-      license_number: parsed.data.licenseNumber,
-      bio: parsed.data.bio,
-    });
+    const { data: created, error } = await auth.supabase
+      .from("provider_profiles")
+      .insert({
+        user_id: auth.context.userId,
+        organization_name: parsed.data.organizationName,
+        license_number: parsed.data.licenseNumber,
+        bio: parsed.data.bio,
+      })
+      .select("id, created_at")
+      .single();
 
-    if (error) {
+    if (error || !created) {
       return {
         status: "error",
         message: "Unable to create provider application right now. Please try again.",
       };
     }
 
+    const emailRes = await sendAdminNotificationEmail({
+      type: "provider_application_submitted",
+      providerId: created.id,
+      providerName: resolveProviderDisplayName(auth.context),
+      organizationName: parsed.data.organizationName,
+      licenseNumber: parsed.data.licenseNumber,
+      status: "pending",
+      submittedAt: created.created_at,
+      eventKey: created.id,
+    });
+
     revalidatePath("/provider", "layout");
     return {
       status: "saved",
-      message: "Provider application submitted with status Pending Verification.",
+      message: `Provider application submitted with status Pending Verification.${formatAdminAlertNote(emailRes)}`,
     };
   }
 
-  const { error } = await auth.supabase
+  const { data: updated, error } = await auth.supabase
     .from("provider_profiles")
     .update({
       organization_name: parsed.data.organizationName,
@@ -131,9 +164,11 @@ export async function saveProviderApplicationAction(
       bio: parsed.data.bio,
     })
     .eq("id", existing.id)
-    .eq("user_id", auth.context.userId);
+    .eq("user_id", auth.context.userId)
+    .select("id, verification_status, updated_at")
+    .single();
 
-  if (error) {
+  if (error || !updated) {
     return {
       status: "error",
       message:
@@ -141,18 +176,39 @@ export async function saveProviderApplicationAction(
     };
   }
 
+  const legalIdentityChanged =
+    parsed.data.organizationName !== existing.organization_name ||
+    parsed.data.licenseNumber !== existing.license_number;
+
   const identityChangedWhileReviewed =
     (existing.verification_status === "approved" ||
       existing.verification_status === "under_review") &&
-    (parsed.data.organizationName !== existing.organization_name ||
-      parsed.data.licenseNumber !== existing.license_number);
+    legalIdentityChanged;
+
+  const rejectedIdentityUpdated =
+    existing.verification_status === "rejected" && legalIdentityChanged;
+
+  let alertSuffix = "";
+  if (identityChangedWhileReviewed || rejectedIdentityUpdated) {
+    const emailRes = await sendAdminNotificationEmail({
+      type: "provider_reverification_required",
+      providerId: updated.id,
+      providerName: resolveProviderDisplayName(auth.context),
+      organizationName: parsed.data.organizationName,
+      licenseNumber: parsed.data.licenseNumber,
+      status: updated.verification_status,
+      submittedAt: updated.updated_at,
+      eventKey: `${updated.id}:${updated.updated_at}`,
+    });
+    alertSuffix = formatAdminAlertNote(emailRes);
+  }
 
   revalidatePath("/provider", "layout");
   return {
     status: "saved",
     message: identityChangedWhileReviewed
-      ? "Application updated. Because legal organization or license details changed, verification status returned to pending admin review and published centres were unpublished."
-      : "Provider organization details saved.",
+      ? `Application updated. Because legal organization or license details changed, verification status returned to pending admin review and published centres were unpublished.${alertSuffix}`
+      : `Provider organization details saved.${alertSuffix}`,
   };
 }
 
@@ -313,7 +369,14 @@ export async function finalizeProviderDocumentRecordAction(input: {
   const expiresAt = input.expiresAt?.trim() ? input.expiresAt.trim() : null;
 
   if (input.replaceDocumentId && isValidUuid(input.replaceDocumentId)) {
-    const { error } = await auth.supabase
+    const { data: priorDoc } = await auth.supabase
+      .from("provider_documents")
+      .select("id, verification_status")
+      .eq("id", input.replaceDocumentId)
+      .eq("provider_id", provider.id)
+      .maybeSingle();
+
+    const { data: updatedDoc, error } = await auth.supabase
       .from("provider_documents")
       .update({
         document_type: input.documentType,
@@ -325,23 +388,62 @@ export async function finalizeProviderDocumentRecordAction(input: {
         expires_at: expiresAt,
       })
       .eq("id", input.replaceDocumentId)
-      .eq("provider_id", provider.id);
+      .eq("provider_id", provider.id)
+      .select("id, updated_at")
+      .single();
 
-    if (error) {
+    if (error || !updatedDoc) {
       return {
         status: "error",
         message: mapProviderDbError(
-          error.message,
+          error?.message,
           "Unable to update document metadata after replacement.",
         ),
       };
+    }
+
+    let alertSuffix = "";
+    if (priorDoc?.verification_status === "rejected") {
+      const [centerRow, caregiverRow] = await Promise.all([
+        centerId
+          ? auth.supabase
+              .from("daycare_centers")
+              .select("name")
+              .eq("id", centerId)
+              .eq("provider_id", provider.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        caregiverId
+          ? auth.supabase
+              .from("caregivers")
+              .select("display_name")
+              .eq("id", caregiverId)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+      const emailRes = await sendAdminNotificationEmail({
+        type: "document_resubmitted",
+        providerId: provider.id,
+        providerName: resolveProviderDisplayName(auth.context),
+        organizationName: provider.organization_name,
+        documentId: updatedDoc.id,
+        documentType: input.documentType,
+        originalFilename: safeFilename,
+        centerName: centerRow.data?.name ?? null,
+        caregiverName: caregiverRow.data?.display_name ?? null,
+        status: "pending",
+        submittedAt: updatedDoc.updated_at,
+        eventKey: `${updatedDoc.id}:${updatedDoc.updated_at}`,
+      });
+      alertSuffix = formatAdminAlertNote(emailRes);
     }
 
     revalidatePath("/provider", "layout");
     revalidatePath("/provider/verification");
     return {
       status: "success",
-      message: "Document replaced and queued for verification review.",
+      message: `Document replaced and queued for verification review.${alertSuffix}`,
     };
   }
 
@@ -359,25 +461,58 @@ export async function finalizeProviderDocumentRecordAction(input: {
       file_size_bytes: Math.round(input.fileSizeBytes),
       expires_at: expiresAt,
     })
-    .select("id")
+    .select("id, created_at")
     .single();
 
-  if (error) {
+  if (error || !data) {
     return {
       status: "error",
       message: mapProviderDbError(
-        error.message,
+        error?.message,
         "Unable to save verification document record.",
       ),
     };
   }
 
+  const [centerRow, caregiverRow] = await Promise.all([
+    centerId
+      ? auth.supabase
+          .from("daycare_centers")
+          .select("name")
+          .eq("id", centerId)
+          .eq("provider_id", provider.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    caregiverId
+      ? auth.supabase
+          .from("caregivers")
+          .select("display_name")
+          .eq("id", caregiverId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const emailRes = await sendAdminNotificationEmail({
+    type: "document_submitted",
+    providerId: provider.id,
+    providerName: resolveProviderDisplayName(auth.context),
+    organizationName: provider.organization_name,
+    documentId: data.id,
+    documentType: input.documentType,
+    originalFilename: safeFilename,
+    centerName: centerRow.data?.name ?? null,
+    caregiverName: caregiverRow.data?.display_name ?? null,
+    status: "pending",
+    submittedAt: data.created_at,
+    eventKey: data.id,
+  });
+
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/verification");
   return {
     status: "success",
-    createdId: data?.id,
-    message: "Document uploaded privately and submitted for admin verification.",
+    createdId: data.id,
+    message: `Document uploaded privately and submitted for admin verification.${formatAdminAlertNote(emailRes)}`,
   };
 }
 
@@ -537,24 +672,42 @@ export async function createDaycareCenterAction(
       total_capacity: parsed.data.totalCapacity,
       is_published: safePublished,
     })
-    .select("id")
+    .select("id, created_at")
     .single();
 
-  if (error) {
+  if (error || !data) {
     return {
       status: "error",
-      message: mapProviderDbError(error.message, "Unable to create daycare centre."),
+      message: mapProviderDbError(error?.message, "Unable to create daycare centre."),
     };
   }
+
+  const emailRes = await sendAdminNotificationEmail({
+    type: "daycare_submitted",
+    providerId: provider.id,
+    providerName: resolveProviderDisplayName(auth.context),
+    organizationName: provider.organization_name,
+    centerId: data.id,
+    centerName: parsed.data.name,
+    city: parsed.data.city,
+    state: parsed.data.state,
+    totalCapacity: parsed.data.totalCapacity,
+    isPublished: safePublished,
+    status: safePublished ? provider.verification_status : "draft",
+    submittedAt: data.created_at,
+    eventKey: data.id,
+  });
 
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/daycare-centres");
   return {
     status: "success",
-    createdId: data?.id,
-    message: safePublished
-      ? "Daycare centre created and published."
-      : "Daycare centre saved as private draft (admin verification is required before publishing).",
+    createdId: data.id,
+    message: `${
+      safePublished
+        ? "Daycare centre created and published."
+        : "Daycare centre saved as private draft (admin verification is required before publishing)."
+    }${formatAdminAlertNote(emailRes)}`,
   };
 }
 
@@ -598,7 +751,19 @@ export async function updateDaycareCenterAction(
     };
   }
 
-  const { error } = await auth.supabase
+  const { data: priorCenter } = await auth.supabase
+    .from("daycare_centers")
+    .select(
+      "id, name, slug, address_line1, city, state, postal_code, min_age_months, max_age_months, total_capacity",
+    )
+    .eq("id", centerId)
+    .eq("provider_id", provider.id)
+    .maybeSingle();
+
+  const nextPublished =
+    provider.verification_status === "approved" ? parsed.data.isPublished : false;
+
+  const { data: updatedCenter, error } = await auth.supabase
     .from("daycare_centers")
     .update({
       name: parsed.data.name,
@@ -616,23 +781,65 @@ export async function updateDaycareCenterAction(
       min_age_months: parsed.data.minAgeMonths,
       max_age_months: parsed.data.maxAgeMonths,
       total_capacity: parsed.data.totalCapacity,
-      is_published:
-        provider.verification_status === "approved" ? parsed.data.isPublished : false,
+      is_published: nextPublished,
     })
     .eq("id", centerId)
-    .eq("provider_id", provider.id);
+    .eq("provider_id", provider.id)
+    .select("id, updated_at")
+    .single();
 
-  if (error) {
+  if (error || !updatedCenter) {
     return {
       status: "error",
-      message: mapProviderDbError(error.message, "Unable to update daycare centre."),
+      message: mapProviderDbError(error?.message, "Unable to update daycare centre."),
     };
+  }
+
+  const explicitResubmit = formData.get("requestAdminReview") === "on";
+  const coreFieldsChanged =
+    priorCenter !== null &&
+    (priorCenter.name !== parsed.data.name ||
+      priorCenter.slug !== parsed.data.slug ||
+      priorCenter.address_line1 !== parsed.data.addressLine1 ||
+      priorCenter.city !== parsed.data.city ||
+      priorCenter.state !== parsed.data.state ||
+      priorCenter.postal_code !== parsed.data.postalCode ||
+      priorCenter.min_age_months !== parsed.data.minAgeMonths ||
+      priorCenter.max_age_months !== parsed.data.maxAgeMonths ||
+      priorCenter.total_capacity !== parsed.data.totalCapacity);
+
+  const shouldNotifyResubmission =
+    explicitResubmit || (provider.verification_status === "rejected" && coreFieldsChanged);
+
+  let alertSuffix = "";
+  if (shouldNotifyResubmission) {
+    const emailRes = await sendAdminNotificationEmail({
+      type: "daycare_resubmitted",
+      providerId: provider.id,
+      providerName: resolveProviderDisplayName(auth.context),
+      organizationName: provider.organization_name,
+      centerId: updatedCenter.id,
+      centerName: parsed.data.name,
+      city: parsed.data.city,
+      state: parsed.data.state,
+      totalCapacity: parsed.data.totalCapacity,
+      isPublished: nextPublished,
+      status: nextPublished ? provider.verification_status : "draft",
+      submittedAt: updatedCenter.updated_at,
+      eventKey: `${updatedCenter.id}:${updatedCenter.updated_at}`,
+    });
+    alertSuffix = formatAdminAlertNote(emailRes);
   }
 
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/daycare-centres");
   revalidatePath(`/provider/daycare-centres/${centerId}`);
-  return { status: "success", message: "Daycare centre updated." };
+  return {
+    status: "success",
+    message: shouldNotifyResubmission
+      ? `Daycare centre updated and resubmitted for review.${alertSuffix}`
+      : "Daycare centre updated.",
+  };
 }
 
 export async function deleteDaycareCenterAction(
@@ -720,7 +927,7 @@ export async function createCaregiverAction(
   // Verify ownership of the target centre explicitly.
   const { data: ownedCenter } = await auth.supabase
     .from("daycare_centers")
-    .select("id")
+    .select("id, name")
     .eq("id", parsed.data.centerId)
     .eq("provider_id", provider.id)
     .maybeSingle();
@@ -729,27 +936,49 @@ export async function createCaregiverAction(
     return { status: "error", message: "You do not own the selected daycare centre." };
   }
 
-  const { error } = await auth.supabase.from("caregivers").insert({
-    center_id: parsed.data.centerId,
-    display_name: parsed.data.displayName,
-    title: parsed.data.title,
-    bio: parsed.data.bio,
-    years_experience: parsed.data.yearsExperience,
-    certifications: parsed.data.certifications,
-    languages: parsed.data.languages,
-    is_active: parsed.data.isActive,
-  });
+  const { data: createdCaregiver, error } = await auth.supabase
+    .from("caregivers")
+    .insert({
+      center_id: parsed.data.centerId,
+      display_name: parsed.data.displayName,
+      title: parsed.data.title,
+      bio: parsed.data.bio,
+      years_experience: parsed.data.yearsExperience,
+      certifications: parsed.data.certifications,
+      languages: parsed.data.languages,
+      is_active: parsed.data.isActive,
+    })
+    .select("id, created_at")
+    .single();
 
-  if (error) {
+  if (error || !createdCaregiver) {
     return {
       status: "error",
-      message: mapProviderDbError(error.message, "Unable to add caregiver."),
+      message: mapProviderDbError(error?.message, "Unable to add caregiver."),
     };
   }
 
+  const emailRes = await sendAdminNotificationEmail({
+    type: "caregiver_verification_requested",
+    providerId: provider.id,
+    providerName: resolveProviderDisplayName(auth.context),
+    organizationName: provider.organization_name,
+    caregiverId: createdCaregiver.id,
+    caregiverName: parsed.data.displayName,
+    caregiverTitle: parsed.data.title,
+    centerId: ownedCenter.id,
+    centerName: ownedCenter.name,
+    status: "pending_bg_check",
+    submittedAt: createdCaregiver.created_at,
+    eventKey: createdCaregiver.id,
+  });
+
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/caregivers");
-  return { status: "success", message: "Caregiver added successfully." };
+  return {
+    status: "success",
+    message: `Caregiver added successfully.${formatAdminAlertNote(emailRes)}`,
+  };
 }
 
 export async function updateCaregiverAction(

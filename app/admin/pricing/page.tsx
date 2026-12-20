@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { ErrorState } from "@/components/parent/ErrorState";
 import { LoadingState } from "@/components/parent/LoadingState";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 };
 
 async function AdminPricingContent() {
+  await io();
   await requireRole(["admin"], { nextPath: "/admin/pricing" });
   const res = await getAdminPricingData();
 

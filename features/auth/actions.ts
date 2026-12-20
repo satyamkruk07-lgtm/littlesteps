@@ -20,6 +20,7 @@ import {
 } from "@/lib/auth/validation";
 import { EPHEMERAL_SESSION_COOKIE } from "@/lib/supabase/proxy";
 import { createClient } from "@/lib/supabase/server";
+import { sendAdminNotificationEmail } from "@/lib/email/admin-notifications";
 
 export interface LoginActionState {
   status: "idle" | "error";
@@ -272,11 +273,28 @@ export async function signupAction(
   }
 
   if (parsed.data.role === "provider" && context.profile?.role === "provider") {
-    await supabase.from("provider_profiles").insert({
-      user_id: context.userId,
-      organization_name: parsed.data.organizationName,
-      license_number: parsed.data.licenseNumber || null,
-    });
+    const { data: createdProvider } = await supabase
+      .from("provider_profiles")
+      .insert({
+        user_id: context.userId,
+        organization_name: parsed.data.organizationName,
+        license_number: parsed.data.licenseNumber || null,
+      })
+      .select("id, organization_name, license_number, verification_status, created_at")
+      .maybeSingle();
+
+    if (createdProvider) {
+      await sendAdminNotificationEmail({
+        type: "provider_application_submitted",
+        providerId: createdProvider.id,
+        providerName: context.profile.full_name?.trim() || context.email || "Provider",
+        organizationName: createdProvider.organization_name,
+        licenseNumber: createdProvider.license_number,
+        status: createdProvider.verification_status,
+        submittedAt: createdProvider.created_at,
+        eventKey: createdProvider.id,
+      });
+    }
   }
 
   const destination = resolvePostAuthDestination(context.role);

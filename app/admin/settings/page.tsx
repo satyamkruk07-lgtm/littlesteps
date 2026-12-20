@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { LoadingState } from "@/components/parent/LoadingState";
 import { LogOutIcon, ShieldCheckIcon } from "@/components/parent/ParentIcons";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
 import { AdminPasswordResetButton } from "@/features/admin/components/AdminSettingsActions";
 import { logoutAction } from "@/features/auth/actions";
 import { requireRole } from "@/lib/auth/require-role";
+import { getAdminEmailConfigStatus } from "@/lib/email/admin-notifications";
 
 export const metadata: Metadata = {
   title: "Admin Settings · Little Steps",
@@ -13,8 +15,10 @@ export const metadata: Metadata = {
 };
 
 async function AdminSettingsContent() {
+  await io();
   const ctx = await requireRole(["admin"], { nextPath: "/admin/settings" });
   const displayName = ctx.profile?.full_name?.trim() || ctx.email || "Administrator";
+  const emailStatus = getAdminEmailConfigStatus();
 
   return (
     <div className="space-y-6">
@@ -90,33 +94,87 @@ async function AdminSettingsContent() {
           </div>
         </section>
 
-        <aside className="rounded-[1.75rem] border border-foreground/8 bg-surface/80 p-6 lg:col-span-5 space-y-4">
-          <p className="font-mono text-[11px] font-semibold tracking-wider text-foreground-muted uppercase">
-            Role Lock Guarantees
-          </p>
-          <h2 className="text-base font-bold text-foreground">
-            Self-Promotion Blocked by Design
-          </h2>
-          <ul className="space-y-2.5 text-xs leading-relaxed text-foreground-muted">
-            <li>
-              • Public signup (<code className="font-mono text-[10px]">/signup</code>) can never create or update{" "}
-              <code className="font-mono text-[10px]">public.admin_users</code> records.
-            </li>
-            <li>
-              • Client metadata, localStorage, and query parameters are ignored during server role resolution.
-            </li>
-            <li>
-              • New administrators must be provisioned explicitly by an existing operator directly inside PostgreSQL.
-            </li>
-            <li>
-              • Active admins are isolated from Parent-only RPCs and tables by migration{" "}
-              <code className="font-mono text-[10px]">20261212112000_admin_parent_role_isolation.sql</code>{" "}
-              once applied to the target Supabase project.
-            </li>
-            <li>
-              • Private credentials in <code className="font-mono text-[10px]">provider-documents</code> remain inaccessible to anon and non-admin callers.
-            </li>
-          </ul>
+        <aside className="space-y-5 lg:col-span-5">
+          <section className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-[11px] font-semibold tracking-wider text-foreground-muted uppercase">
+                Email Notifications
+              </p>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  emailStatus.readyToSend
+                    ? "bg-mint-soft text-[#1E543E]"
+                    : "bg-sun-soft text-[#6F5512]"
+                }`}
+              >
+                {emailStatus.readyToSend ? "Configured" : "Setup Pending"}
+              </span>
+            </div>
+            <h2 className="text-base font-bold text-foreground">
+              Automated Admin Review Alerts
+            </h2>
+            <dl className="space-y-2.5 rounded-2xl border border-foreground/10 bg-surface/70 p-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-foreground-muted">Provider</dt>
+                <dd className="font-mono font-semibold text-foreground uppercase">
+                  {emailStatus.provider}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-foreground-muted">Recipient</dt>
+                <dd className="truncate font-mono text-foreground">{emailStatus.recipientEmail}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-foreground-muted">RESEND_API_KEY</dt>
+                <dd className="font-mono font-semibold text-foreground">
+                  {emailStatus.apiKeyConfigured ? "Set" : "Missing"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-foreground-muted">EMAIL_FROM</dt>
+                <dd className="font-mono font-semibold text-foreground">
+                  {emailStatus.emailFromConfigured ? "Set" : "Missing"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-foreground-muted">Base URL Source</dt>
+                <dd className="font-mono text-foreground">{emailStatus.baseUrlMode}</dd>
+              </div>
+            </dl>
+            <p className="text-xs leading-relaxed text-foreground-muted">
+              No secrets are exposed to client code. Email alerts dispatch server-side only after
+              database writes succeed, using deterministic idempotency keys and zero attachments.
+            </p>
+          </section>
+
+          <div className="rounded-[1.75rem] border border-foreground/8 bg-surface/80 p-6 space-y-4">
+            <p className="font-mono text-[11px] font-semibold tracking-wider text-foreground-muted uppercase">
+              Role Lock Guarantees
+            </p>
+            <h2 className="text-base font-bold text-foreground">
+              Self-Promotion Blocked by Design
+            </h2>
+            <ul className="space-y-2.5 text-xs leading-relaxed text-foreground-muted">
+              <li>
+                • Public signup (<code className="font-mono text-[10px]">/signup</code>) can never create or update{" "}
+                <code className="font-mono text-[10px]">public.admin_users</code> records.
+              </li>
+              <li>
+                • Client metadata, localStorage, and query parameters are ignored during server role resolution.
+              </li>
+              <li>
+                • New administrators must be provisioned explicitly by an existing operator directly inside PostgreSQL.
+              </li>
+              <li>
+                • Active admins are isolated from Parent-only RPCs and tables by migration{" "}
+                <code className="font-mono text-[10px]">20261212112000_admin_parent_role_isolation.sql</code>{" "}
+                (confirmed applied on <code className="font-mono text-[10px]">yuscgllxhpmkexsppiin</code>).
+              </li>
+              <li>
+                • Private credentials in <code className="font-mono text-[10px]">provider-documents</code> remain inaccessible to anon and non-admin callers.
+              </li>
+            </ul>
+          </div>
         </aside>
       </div>
     </div>

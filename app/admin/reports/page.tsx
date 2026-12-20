@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import {
   HorizontalDistributionList,
   MetricBarChart,
@@ -50,6 +51,7 @@ const SUB_COLORS: Record<SubscriptionStatus, string> = {
 };
 
 async function AdminReportsContent() {
+  await io();
   await requireRole(["admin"], { nextPath: "/admin/reports" });
   const res = await getAdminReportsData();
   const data = res.data;

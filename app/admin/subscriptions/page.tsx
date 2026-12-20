@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { EmptyState } from "@/components/parent/EmptyState";
 import { ErrorState } from "@/components/parent/ErrorState";
 import { LoadingState } from "@/components/parent/LoadingState";
@@ -30,6 +31,7 @@ async function AdminSubscriptionsContent({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await io();
   const [, params] = await Promise.all([
     requireRole(["admin"], { nextPath: "/admin/subscriptions" }),
     searchParams,

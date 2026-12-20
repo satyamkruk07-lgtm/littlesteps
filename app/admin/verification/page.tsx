@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { ClipboardCheckIcon } from "@/components/admin/AdminIcons";
 import { EmptyState } from "@/components/parent/EmptyState";
 import { ErrorState } from "@/components/parent/ErrorState";
@@ -33,6 +34,7 @@ async function AdminVerificationContent({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await io();
   const [, params] = await Promise.all([
     requireRole(["admin"], { nextPath: "/admin/verification" }),
     searchParams,

@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isValidUuid } from "@/lib/parent/validation";
 import type {
@@ -145,6 +146,7 @@ export async function getAdminQueueCounts(): Promise<{
 }
 
 export async function getAdminOverviewData(): Promise<QueryResult<AdminOverviewData>> {
+  await io();
   const supabase = await createClient();
   const nowIso = new Date().toISOString();
 
@@ -929,6 +931,7 @@ function bucketByMonth(dates: string[]): Array<{ label: string; count: number }>
 }
 
 export async function getAdminReportsData(): Promise<QueryResult<AdminReportsData>> {
+  await io();
   const supabase = await createClient();
 
   const [parentsRes, providersRes, centersRes, bookingsRes, subsRes, reviewsRes, docsRes] =

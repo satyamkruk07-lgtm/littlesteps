@@ -448,6 +448,23 @@ export function CenterForm({
               </p>
             ) : null}
           </div>
+
+          {mode === "edit" ? (
+            <div className="border-t border-foreground/8 pt-3">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  name="requestAdminReview"
+                  className="h-4 w-4 rounded border-foreground/25 accent-foreground"
+                />
+                Request Admin re-review for these corrections
+              </label>
+              <p className="mt-1 pl-6 text-xs text-foreground-muted">
+                Leave unchecked for routine edits. Check this box to notify the administrator
+                that corrected daycare details are ready for review.
+              </p>
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">

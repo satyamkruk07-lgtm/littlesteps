@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { validateProviderApplicationInput } from "@/lib/auth/validation";
+import { sendAdminNotificationEmail } from "@/lib/email/admin-notifications";
 import type {
   AuthContext,
   ProviderProfileRecord,
@@ -168,6 +169,17 @@ export async function ensureProviderOnboardingFromMetadata(
   if (insertError) {
     return null;
   }
+
+  await sendAdminNotificationEmail({
+    type: "provider_application_submitted",
+    providerId: inserted.id,
+    providerName: context.profile?.full_name?.trim() || context.email || "Provider",
+    organizationName: inserted.organization_name,
+    licenseNumber: inserted.license_number,
+    status: inserted.verification_status,
+    submittedAt: inserted.created_at,
+    eventKey: inserted.id,
+  });
 
   return inserted;
 }

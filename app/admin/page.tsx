@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { BarChartIcon, ClipboardCheckIcon } from "@/components/admin/AdminIcons";
 import { DashboardStatCard } from "@/components/parent/DashboardStatCard";
 import { ErrorState } from "@/components/parent/ErrorState";
@@ -72,6 +73,7 @@ const QUICK_ACTIONS = [
 ] as const;
 
 async function AdminOverviewContent() {
+  await io();
   const ctx = await requireRole(["admin"], { nextPath: "/admin" });
   const res = await getAdminOverviewData();
   const displayName = ctx.profile?.full_name?.trim() || ctx.email || "Administrator";
