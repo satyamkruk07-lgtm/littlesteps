@@ -5,12 +5,15 @@ import {
   updateParentProfileAction,
   type ParentProfileActionState,
 } from "@/features/parent/actions";
-import { validateProfileUpdateInput, type FieldErrors } from "@/lib/auth/validation";
+import { validateParentProfileExtended } from "@/lib/parent/validation";
+import { getInitials } from "@/lib/parent/format";
+import type { FieldErrors } from "@/lib/auth/validation";
 
 export interface ParentProfileFormProps {
   initialFullName: string;
   initialPhone: string | null;
   initialCity: string | null;
+  initialAvatarUrl?: string | null;
 }
 
 const INITIAL_STATE: ParentProfileActionState = { status: "idle" };
@@ -19,31 +22,37 @@ export function ParentProfileForm({
   initialFullName,
   initialPhone,
   initialCity,
+  initialAvatarUrl = null,
 }: ParentProfileFormProps) {
   const fullNameId = useId();
   const phoneId = useId();
   const cityId = useId();
+  const avatarId = useId();
 
   const [state, formAction, isPending] = useActionState(
     updateParentProfileAction,
     INITIAL_STATE,
   );
   const [clientErrors, setClientErrors] = useState<
-    FieldErrors<"fullName" | "phone" | "city">
+    FieldErrors<"fullName" | "phone" | "city" | "avatarUrl">
   >({});
+  const [previewUrl, setPreviewUrl] = useState(initialAvatarUrl ?? "");
+  const [previewFailed, setPreviewFailed] = useState(false);
 
   const errors = {
     fullName: clientErrors.fullName ?? state.fieldErrors?.fullName,
     phone: clientErrors.phone ?? state.fieldErrors?.phone,
     city: clientErrors.city ?? state.fieldErrors?.city,
+    avatarUrl: clientErrors.avatarUrl ?? state.fieldErrors?.avatarUrl,
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     const data = new FormData(event.currentTarget);
-    const result = validateProfileUpdateInput({
+    const result = validateParentProfileExtended({
       fullName: data.get("fullName"),
       phone: data.get("phone"),
       city: data.get("city"),
+      avatarUrl: data.get("avatarUrl"),
     });
 
     if (!result.ok) {
@@ -54,8 +63,10 @@ export function ParentProfileForm({
     setClientErrors({});
   };
 
+  const showImg = previewUrl.startsWith("https://") && !previewFailed;
+
   return (
-    <form action={formAction} onSubmit={handleSubmit} noValidate className="space-y-4">
+    <form action={formAction} onSubmit={handleSubmit} noValidate className="space-y-5">
       {state.status === "saved" && state.message ? (
         <div
           role="status"
@@ -73,6 +84,56 @@ export function ParentProfileForm({
           {state.message}
         </div>
       ) : null}
+
+      <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-foreground/8 bg-surface/65 p-4">
+        {showImg ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={previewUrl}
+            alt="Avatar preview"
+            onError={() => setPreviewFailed(true)}
+            className="h-16 w-16 shrink-0 rounded-2xl object-cover border border-foreground/12 bg-background"
+          />
+        ) : (
+          <div
+            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-mint-soft text-lg font-bold text-[#1E543E]"
+            aria-hidden="true"
+          >
+            {getInitials(initialFullName, "PA")}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <label htmlFor={avatarId} className="block text-sm font-medium text-foreground">
+            Avatar image URL{" "}
+            <span className="font-normal text-foreground-muted">(optional)</span>
+          </label>
+          <input
+            id={avatarId}
+            name="avatarUrl"
+            type="url"
+            defaultValue={initialAvatarUrl ?? ""}
+            onChange={(e) => {
+              setPreviewUrl(e.target.value.trim());
+              setPreviewFailed(false);
+            }}
+            placeholder="https://example.com/photo.jpg"
+            aria-invalid={Boolean(errors.avatarUrl)}
+            className={`mt-1.5 w-full rounded-xl border bg-background px-3.5 py-2 text-sm text-foreground shadow-2xs transition focus:outline-2 focus:outline-offset-0 ${
+              errors.avatarUrl
+                ? "border-[#C94B38] focus:outline-[#C94B38]"
+                : "border-foreground/15 focus:border-foreground/40 focus:outline-foreground/30"
+            }`}
+          />
+          <p className="mt-1 text-[11px] text-foreground-muted">
+            HTTPS image URLs only (leave blank to use your initials).
+          </p>
+          {errors.avatarUrl ? (
+            <p role="alert" className="mt-1 text-xs font-medium text-[#B83B28]">
+              {errors.avatarUrl}
+            </p>
+          ) : null}
+        </div>
+      </div>
 
       <div>
         <label htmlFor={fullNameId} className="block text-sm font-medium text-foreground">
@@ -101,7 +162,8 @@ export function ParentProfileForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor={phoneId} className="block text-sm font-medium text-foreground">
-            Contact phone <span className="font-normal text-foreground-muted">(optional)</span>
+            Contact phone{" "}
+            <span className="font-normal text-foreground-muted">(optional)</span>
           </label>
           <input
             id={phoneId}
@@ -156,7 +218,7 @@ export function ParentProfileForm({
         disabled={isPending}
         className="inline-flex items-center justify-center rounded-full bg-foreground px-6 py-2.5 text-sm font-semibold text-background shadow-2xs transition hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-60"
       >
-        {isPending ? "Saving…" : "Save Profile"}
+        {isPending ? "Saving…" : "Save Changes"}
       </button>
     </form>
   );

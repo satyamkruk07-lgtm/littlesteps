@@ -1,13 +1,68 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getRequestOrigin } from "@/lib/auth/origin";
 import { assertActionRole } from "@/lib/auth/require-role";
-import { validateProfileUpdateInput, type FieldErrors } from "@/lib/auth/validation";
+import {
+  isValidUuid,
+  validateChildInput,
+  validateCreateBookingInput,
+  validateCreateSubscriptionInput,
+  validateParentProfileExtended,
+  validateReviewInput,
+} from "@/lib/parent/validation";
+import type { FieldErrors } from "@/lib/auth/validation";
 
 export interface ParentProfileActionState {
   status: "idle" | "saved" | "error";
   message?: string;
-  fieldErrors?: FieldErrors<"fullName" | "phone" | "city">;
+  fieldErrors?: FieldErrors<"fullName" | "phone" | "city" | "avatarUrl">;
+}
+
+export interface SimpleActionState {
+  status: "idle" | "success" | "error";
+  message?: string;
+  createdId?: string;
+  fieldErrors?: Record<string, string | undefined>;
+}
+
+function mapDbError(message: string | undefined, fallback: string): string {
+  const msg = (message ?? "").toLowerCase();
+  if (msg.includes("administrator accounts cannot")) {
+    return "Administrator accounts cannot perform parent-only actions.";
+  }
+  if (
+    msg.includes("physical capacity") ||
+    msg.includes("fully booked") ||
+    msg.includes("slot capacity")
+  ) {
+    return "This daycare slot or period has reached capacity. Please choose another available slot.";
+  }
+  if (msg.includes("age group")) {
+    return "The selected child's age group does not match this pricing plan.";
+  }
+  if (msg.includes("already has an active") || msg.includes("overlapping")) {
+    return "This child already has an active or requested booking during that time window.";
+  }
+  if (msg.includes("duplicate key") || msg.includes("unique constraint")) {
+    return "A record for this item already exists.";
+  }
+  if (msg.includes("completed booking")) {
+    return "Reviews can only be submitted for your own completed bookings.";
+  }
+  if (msg.includes("35 days") || msg.includes("start date")) {
+    return "Subscription start date must be within the next 90 days.";
+  }
+  if (msg.includes("hours")) {
+    return "This booking would exceed your monthly subscription's included hours.";
+  }
+  if (msg.includes("unpublished") || msg.includes("unverified")) {
+    return "This daycare center is currently unavailable for new requests.";
+  }
+  if (msg.includes("terminal status") || msg.includes("cannot transition")) {
+    return "This record can no longer be changed in its current status.";
+  }
+  return fallback;
 }
 
 export async function updateParentProfileAction(
@@ -19,10 +74,11 @@ export async function updateParentProfileAction(
     return { status: "error", message: auth.error };
   }
 
-  const parsed = validateProfileUpdateInput({
+  const parsed = validateParentProfileExtended({
     fullName: formData.get("fullName"),
     phone: formData.get("phone"),
     city: formData.get("city"),
+    avatarUrl: formData.get("avatarUrl"),
   });
 
   if (!parsed.ok) {
@@ -34,25 +90,655 @@ export async function updateParentProfileAction(
   }
 
   // Only update explicit editable columns; never pass `role`, `id`, or `created_at`.
+  const updatePayload: {
+    full_name: string;
+    phone: string | null;
+    city: string | null;
+    avatar_url?: string | null;
+  } = {
+    full_name: parsed.data.fullName,
+    phone: parsed.data.phone,
+    city: parsed.data.city,
+  };
+
+  if (formData.has("avatarUrl")) {
+    updatePayload.avatar_url = parsed.data.avatarUrl;
+  }
+
   const { error } = await auth.supabase
     .from("profiles")
-    .update({
-      full_name: parsed.data.fullName,
-      phone: parsed.data.phone,
-      city: parsed.data.city,
-    })
+    .update(updatePayload)
     .eq("id", auth.context.userId);
 
   if (error) {
     return {
       status: "error",
-      message: "Unable to save profile changes. Please verify your entries and try again.",
+      message:
+        "Unable to save profile changes. Please verify your entries and try again.",
     };
   }
 
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return {
     status: "saved",
     message: "Your parent profile has been updated securely.",
+  };
+}
+
+export async function createChildAction(
+  _prevState: SimpleActionState,
+  formData: FormData,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const parsed = validateChildInput({
+    firstName: formData.get("firstName"),
+    ageGroup: formData.get("ageGroup"),
+  });
+
+  if (!parsed.ok) {
+    return {
+      status: "error",
+      message: parsed.message,
+      fieldErrors: parsed.fieldErrors,
+    };
+  }
+
+  const { data, error } = await auth.supabase
+    .from("children")
+    .insert({
+      parent_id: auth.context.userId,
+      first_name: parsed.data.firstName,
+      age_group: parsed.data.ageGroup,
+    })
+    .select("id")
+    .single();
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to add child profile right now.",
+      ),
+    };
+  }
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/children");
+  return {
+    status: "success",
+    message: `${parsed.data.firstName}'s profile has been added.`,
+    createdId: data?.id,
+  };
+}
+
+export async function updateChildAction(
+  _prevState: SimpleActionState,
+  formData: FormData,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const childId = String(formData.get("childId") ?? "").trim();
+  if (!isValidUuid(childId)) {
+    return { status: "error", message: "Invalid child profile reference." };
+  }
+
+  const parsed = validateChildInput({
+    firstName: formData.get("firstName"),
+    ageGroup: formData.get("ageGroup"),
+  });
+
+  if (!parsed.ok) {
+    return {
+      status: "error",
+      message: parsed.message,
+      fieldErrors: parsed.fieldErrors,
+    };
+  }
+
+  const { error } = await auth.supabase
+    .from("children")
+    .update({
+      first_name: parsed.data.firstName,
+      age_group: parsed.data.ageGroup,
+    })
+    .eq("id", childId)
+    .eq("parent_id", auth.context.userId);
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to update child profile right now.",
+      ),
+    };
+  }
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/children");
+  return {
+    status: "success",
+    message: `${parsed.data.firstName}'s profile has been updated.`,
+  };
+}
+
+export async function deleteChildAction(
+  childId: string,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!isValidUuid(childId)) {
+    return { status: "error", message: "Invalid child profile reference." };
+  }
+
+  const { count: openBookings } = await auth.supabase
+    .from("bookings")
+    .select("id", { count: "exact", head: true })
+    .eq("parent_id", auth.context.userId)
+    .eq("child_id", childId)
+    .in("status", ["requested", "accepted"]);
+
+  if ((openBookings ?? 0) > 0) {
+    return {
+      status: "error",
+      message:
+        "Cancel any pending or accepted bookings for this child before removing the profile.",
+    };
+  }
+
+  const { error } = await auth.supabase
+    .from("children")
+    .delete()
+    .eq("id", childId)
+    .eq("parent_id", auth.context.userId);
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to remove this child profile. Existing booking or subscription records may prevent deletion.",
+      ),
+    };
+  }
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/children");
+  return { status: "success", message: "Child profile removed." };
+}
+
+export async function createBookingAction(
+  _prevState: SimpleActionState,
+  formData: FormData,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const parsed = validateCreateBookingInput({
+    centerId: formData.get("centerId"),
+    childId: formData.get("childId"),
+    pricingPlanId: formData.get("pricingPlanId"),
+    bookingType: formData.get("bookingType"),
+    slotId: formData.get("slotId"),
+    subscriptionId: formData.get("subscriptionId"),
+    startsAt: formData.get("startsAt"),
+    endsAt: formData.get("endsAt"),
+    parentNotes: formData.get("parentNotes"),
+  });
+
+  if (!parsed.ok) {
+    return {
+      status: "error",
+      message: parsed.message,
+      fieldErrors: parsed.fieldErrors,
+    };
+  }
+
+  const { data, error } = await auth.supabase.rpc("create_booking", {
+    p_child_id: parsed.data.childId,
+    p_center_id: parsed.data.centerId,
+    p_pricing_plan_id: parsed.data.pricingPlanId,
+    p_booking_type: parsed.data.bookingType,
+    p_slot_id: parsed.data.slotId,
+    p_subscription_id: parsed.data.subscriptionId,
+    p_starts_at: parsed.data.startsAt,
+    p_ends_at: parsed.data.endsAt,
+    p_parent_notes: parsed.data.parentNotes,
+  });
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Booking request could not be created. Verify the selected plan, child age group, and slot availability.",
+      ),
+    };
+  }
+
+  const created = data as { id?: string } | null;
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/bookings");
+  revalidatePath(`/parent/daycare/${parsed.data.centerId}`);
+  return {
+    status: "success",
+    createdId: created?.id,
+    message:
+      "Booking request submitted! The daycare center will review availability and respond shortly.",
+  };
+}
+
+export async function cancelBookingAction(
+  bookingId: string,
+  notes?: string,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!isValidUuid(bookingId)) {
+    return { status: "error", message: "Invalid booking reference." };
+  }
+
+  const trimmedNotes = notes?.trim() || null;
+  if (trimmedNotes && trimmedNotes.length > 300) {
+    return {
+      status: "error",
+      message: "Cancellation note must be 300 characters or fewer.",
+    };
+  }
+
+  const { error } = await auth.supabase.rpc("transition_booking_status", {
+    p_booking_id: bookingId,
+    p_new_status: "cancelled",
+    p_notes: trimmedNotes,
+  });
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to cancel this booking right now.",
+      ),
+    };
+  }
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/bookings");
+  revalidatePath(`/parent/bookings/${bookingId}`);
+  return { status: "success", message: "Booking cancelled." };
+}
+
+export async function toggleCompletedBookingContactAction(
+  bookingId: string,
+  authorized: boolean,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!isValidUuid(bookingId)) {
+    return { status: "error", message: "Invalid booking reference." };
+  }
+
+  const { error } = await auth.supabase.rpc(
+    "authorize_completed_booking_contact",
+    {
+      p_booking_id: bookingId,
+      p_authorized: authorized,
+    },
+  );
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to update contact sharing preference for this booking.",
+      ),
+    };
+  }
+
+  revalidatePath(`/parent/bookings/${bookingId}`);
+  return {
+    status: "success",
+    message: authorized
+      ? "Follow-up contact sharing enabled for this completed booking."
+      : "Follow-up contact sharing disabled for this completed booking.",
+  };
+}
+
+export async function createSubscriptionAction(
+  _prevState: SimpleActionState,
+  formData: FormData,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const parsed = validateCreateSubscriptionInput({
+    centerId: formData.get("centerId"),
+    childId: formData.get("childId"),
+    pricingPlanId: formData.get("pricingPlanId"),
+    periodStart: formData.get("periodStart"),
+  });
+
+  if (!parsed.ok) {
+    return {
+      status: "error",
+      message: parsed.message,
+      fieldErrors: parsed.fieldErrors,
+    };
+  }
+
+  const { data, error } = await auth.supabase.rpc(
+    "create_monthly_subscription",
+    {
+      p_child_id: parsed.data.childId,
+      p_center_id: parsed.data.centerId,
+      p_pricing_plan_id: parsed.data.pricingPlanId,
+      p_period_start: parsed.data.periodStart,
+      p_period_end: null,
+    },
+  );
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Subscription request could not be submitted. Please check the selected plan and dates.",
+      ),
+    };
+  }
+
+  const created = data as { id?: string } | null;
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/subscriptions");
+  return {
+    status: "success",
+    createdId: created?.id,
+    message:
+      "Monthly subscription requested as Pending Approval. No online payment is charged in Phase 1.",
+  };
+}
+
+export async function cancelSubscriptionAction(
+  subscriptionId: string,
+  reason?: string,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!isValidUuid(subscriptionId)) {
+    return { status: "error", message: "Invalid subscription reference." };
+  }
+
+  const trimmedReason = reason?.trim() || null;
+  if (trimmedReason && trimmedReason.length > 300) {
+    return { status: "error", message: "Reason must be 300 characters or fewer." };
+  }
+
+  const { error } = await auth.supabase.rpc("transition_subscription_status", {
+    p_subscription_id: subscriptionId,
+    p_new_status: "cancelled",
+    p_notes: trimmedReason,
+    p_payment_status: null,
+  });
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to cancel this subscription right now.",
+      ),
+    };
+  }
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/subscriptions");
+  return { status: "success", message: "Subscription cancelled." };
+}
+
+export async function markNotificationReadAction(
+  notificationId: string,
+  isRead: boolean,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!isValidUuid(notificationId)) {
+    return { status: "error", message: "Invalid notification reference." };
+  }
+
+  const { error } = await auth.supabase
+    .from("notifications")
+    .update({ is_read: isRead })
+    .eq("id", notificationId)
+    .eq("user_id", auth.context.userId);
+
+  if (error) {
+    return { status: "error", message: "Unable to update notification status." };
+  }
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/notifications");
+  return { status: "success" };
+}
+
+export async function markAllNotificationsReadAction(): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const { error } = await auth.supabase
+    .from("notifications")
+    .update({ is_read: true })
+    .eq("user_id", auth.context.userId)
+    .eq("is_read", false);
+
+  if (error) {
+    return {
+      status: "error",
+      message: "Unable to mark all notifications as read.",
+    };
+  }
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/notifications");
+  return { status: "success", message: "All notifications marked as read." };
+}
+
+export async function deleteNotificationAction(
+  notificationId: string,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!isValidUuid(notificationId)) {
+    return { status: "error", message: "Invalid notification reference." };
+  }
+
+  const { error } = await auth.supabase
+    .from("notifications")
+    .delete()
+    .eq("id", notificationId)
+    .eq("user_id", auth.context.userId);
+
+  if (error) {
+    return { status: "error", message: "Unable to remove notification." };
+  }
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/notifications");
+  return { status: "success", message: "Notification deleted." };
+}
+
+export async function createReviewAction(
+  _prevState: SimpleActionState,
+  formData: FormData,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const parsed = validateReviewInput({
+    bookingId: formData.get("bookingId"),
+    centerId: formData.get("centerId"),
+    rating: formData.get("rating"),
+    comment: formData.get("comment"),
+    requireRefs: true,
+  });
+
+  if (!parsed.ok) {
+    return {
+      status: "error",
+      message: parsed.message,
+      fieldErrors: parsed.fieldErrors,
+    };
+  }
+
+  const { error } = await auth.supabase.from("reviews").insert({
+    booking_id: parsed.data.bookingId,
+    parent_id: auth.context.userId,
+    center_id: parsed.data.centerId,
+    rating: parsed.data.rating,
+    comment: parsed.data.comment,
+  });
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to submit review. Make sure this booking is completed and not yet reviewed.",
+      ),
+    };
+  }
+
+  revalidatePath("/parent/reviews");
+  revalidatePath(`/parent/bookings/${parsed.data.bookingId}`);
+  if (parsed.data.centerId) {
+    revalidatePath(`/parent/daycare/${parsed.data.centerId}`);
+  }
+  return {
+    status: "success",
+    message: "Thank you! Your review has been submitted.",
+  };
+}
+
+export async function updateReviewAction(
+  _prevState: SimpleActionState,
+  formData: FormData,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const reviewId = String(formData.get("reviewId") ?? "").trim();
+  if (!isValidUuid(reviewId)) {
+    return { status: "error", message: "Invalid review reference." };
+  }
+
+  const parsed = validateReviewInput({
+    rating: formData.get("rating"),
+    comment: formData.get("comment"),
+    requireRefs: false,
+  });
+
+  if (!parsed.ok) {
+    return {
+      status: "error",
+      message: parsed.message,
+      fieldErrors: parsed.fieldErrors,
+    };
+  }
+
+  const { error } = await auth.supabase
+    .from("reviews")
+    .update({
+      rating: parsed.data.rating,
+      comment: parsed.data.comment,
+    })
+    .eq("id", reviewId)
+    .eq("parent_id", auth.context.userId);
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to update your review right now.",
+      ),
+    };
+  }
+
+  revalidatePath("/parent/reviews");
+  return { status: "success", message: "Review updated." };
+}
+
+export async function deleteReviewAction(
+  reviewId: string,
+): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!isValidUuid(reviewId)) {
+    return { status: "error", message: "Invalid review reference." };
+  }
+
+  const { error } = await auth.supabase
+    .from("reviews")
+    .delete()
+    .eq("id", reviewId)
+    .eq("parent_id", auth.context.userId);
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to delete this review right now.",
+      ),
+    };
+  }
+
+  revalidatePath("/parent/reviews");
+  return { status: "success", message: "Review removed." };
+}
+
+export async function requestPasswordResetFromSettingsAction(): Promise<SimpleActionState> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!auth.context.email) {
+    return {
+      status: "error",
+      message: "No verified email address is linked to this session.",
+    };
+  }
+
+  const origin = await getRequestOrigin();
+  const { error } = await auth.supabase.auth.resetPasswordForEmail(
+    auth.context.email,
+    {
+      redirectTo: `${origin}/auth/callback?next=/reset-password`,
+    },
+  );
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to send a password reset link right now. Please try again shortly.",
+      ),
+    };
+  }
+
+  return {
+    status: "success",
+    message: `A password reset link has been sent to ${auth.context.email}.`,
   };
 }

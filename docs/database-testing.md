@@ -206,3 +206,36 @@ COMMIT;
 | `PRIV-ESC-12` | Non-admin inserts with backdated `created_at` across user-writable tables (`children`, `provider_profiles`, `daycare_centers`, `caregivers`, `provider_documents`, `pricing_plans`, `availability_slots`, `subscriptions`, `bookings`, `reviews`) or attempts `UPDATE ... SET created_at = ...` | Inserts normalize `created_at := now()`; updates reject any `created_at` modification |
 | `PRIV-ESC-13` | Parent or provider updates `bookings.status_changed_at` or `bookings.status_changed_by` without changing `bookings.status` (e.g., while editing notes) | Blocked (`Unauthorized: status audit fields cannot be modified without a status change`) |
 | `PRIV-ESC-14` | Non-admin updates `subscriptions.cancelled_at` or `cancellation_reason` without transitioning `status` to `'cancelled'` | Blocked (`Unauthorized: cancelled_at cannot be modified without a cancellation transition` / `cancellation_reason can only be set upon cancellation`), and actual cancellations overwrite `cancelled_at := now()` |
+
+---
+
+## 9. Admin-Only Role Isolation & Regression Tests (`20261212112000_admin_parent_role_isolation.sql`)
+
+Execute using genuine authenticated JWT sessions (`SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims = ...;` or separate Supabase Auth client sessions for `admin_uid`, `parent_a_uid`, `provider_a_verified_uid`) — never as `postgres` or `service_role`.
+
+### 9.1 Admin Direct-API / RPC Isolation Tests (`admin_uid` with `profiles.role = 'parent'` and `admin_users.is_active = true`)
+| Test ID | Direct RLS / RPC Operation | Expected Result |
+| --- | --- | --- |
+| `ADM-ISO-01` | `admin_uid` runs `INSERT INTO public.children (parent_id, first_name, age_group) VALUES (<admin_uid>, 'Test', 'toddler')` | Denied by `children_insert_policy` (`NOT public.is_admin()`) |
+| `ADM-ISO-02` | `admin_uid` runs `UPDATE` or `DELETE` on `public.children` where `parent_id = <admin_uid>` | Denied / 0 rows affected by `children_update_policy` / `children_delete_policy` (`NOT public.is_admin()`) |
+| `ADM-ISO-03` | `admin_uid` runs direct `INSERT INTO public.bookings (parent_id, ...)` | Denied by `bookings_insert_policy` (`NOT public.is_admin()`) |
+| `ADM-ISO-04` | `admin_uid` calls `SELECT public.create_booking(...)` | Rejected with SQLSTATE `42501` (`Unauthorized: administrator accounts cannot create parent bookings`) |
+| `ADM-ISO-05` | `admin_uid` runs direct `INSERT INTO public.subscriptions (parent_id, ...)` | Denied by `subscriptions_insert_policy` (`NOT public.is_admin()`) |
+| `ADM-ISO-06` | `admin_uid` calls `SELECT public.create_monthly_subscription(...)` | Rejected with SQLSTATE `42501` (`Unauthorized: administrator accounts cannot create parent subscriptions`) |
+| `ADM-ISO-07` | `admin_uid` runs `INSERT INTO public.reviews (booking_id, parent_id, center_id, rating)` | Denied by `reviews_insert_policy` (`NOT public.is_admin()`) |
+| `ADM-ISO-08` | `admin_uid` attempts provider onboarding: `INSERT INTO public.provider_profiles`, `provider_documents`, `daycare_centers`, or upload to `storage.objects` (`provider-documents`) | Denied by `*_insert_policy` / `storage_provider_docs_insert` (`NOT public.is_admin()`) |
+| `ADM-ISO-09` | `admin_uid` verifies `provider_profiles` (`'approved'`), reviews `provider_documents`, moderates `reviews`, transitions bookings/subscriptions, and inserts `notifications` | **Succeeds** — all Admin oversight/moderation policies remain intact |
+
+### 9.2 Parent Regression Tests (`parent_a_uid` with `admin_users` absent/inactive)
+| Test ID | Operation | Expected Result |
+| --- | --- | --- |
+| `PAR-REG-01` | `parent_a_uid` inserts, updates, and deletes own `children` record | **Succeeds** (`public.is_admin()` returns `false`) |
+| `PAR-REG-02` | `parent_a_uid` creates booking via `public.create_booking(...)` and cancels via `transition_booking_status(..., 'cancelled')` | **Succeeds** |
+| `PAR-REG-03` | `parent_a_uid` creates subscription via `public.create_monthly_subscription(...)` | **Succeeds** (`status = 'pending'`, 1-month server-derived period) |
+| `PAR-REG-04` | `parent_a_uid` inserts review for own completed booking | **Succeeds** |
+
+### 9.3 Provider Regression Tests (`provider_a_verified_uid` with `admin_users` absent)
+| Test ID | Operation | Expected Result |
+| --- | --- | --- |
+| `PRO-REG-01` | `provider_a_verified_uid` inserts/updates `provider_profiles`, `daycare_centers`, `caregivers`, `pricing_plans`, `availability_slots`, and `provider_documents` + `storage.objects` | **Succeeds** (`public.is_admin()` returns `false`) |
+| `PRO-REG-02` | `provider_a_verified_uid` attempts Admin-only operations (`provider_profiles.verification_status = 'approved'`, `provider_documents.verification_status = 'approved'`, `INSERT INTO public.notifications`, `INSERT INTO public.admin_users`) | **Denied** by existing triggers and RLS policies |
