@@ -8,15 +8,17 @@ import {
   ArrowRightIcon,
   CalendarIcon,
   ClockIcon,
+  SearchIcon,
 } from "@/components/parent/ParentIcons";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
-import { BookingStatusBadge } from "@/components/parent/StatusBadge";
-import { getProviderBookings } from "@/features/provider/queries";
+import { AgeGroupBadge, BookingStatusBadge } from "@/components/parent/StatusBadge";
+import { getProviderBookings, getProviderCenters } from "@/features/provider/queries";
 import { requireRole } from "@/lib/auth/require-role";
 import {
   formatCurrency,
   formatShortDate,
   formatTimeRange,
+  PAYMENT_STATUS_LABELS,
 } from "@/lib/parent/format";
 import type { BookingStatus } from "@/types/parent";
 
@@ -45,16 +47,32 @@ async function ProviderBookingsContent({
   ]);
 
   const provider = ctx.providerProfile;
-  const res = provider ? await getProviderBookings(provider.id) : { data: [], error: null };
+  const [res, centersRes] = provider
+    ? await Promise.all([
+        getProviderBookings(provider.id),
+        getProviderCenters(provider.id),
+      ])
+    : [
+        { data: [], error: null },
+        { data: [], error: null },
+      ];
   const rawTab = typeof params.tab === "string" ? params.tab : "all";
   const activeTab = TABS.some((t) => t.key === rawTab)
     ? (rawTab as "all" | BookingStatus)
     : "all";
+  const centerFilter = typeof params.center === "string" ? params.center.trim() : "";
+  const q = typeof params.q === "string" ? params.q.trim() : "";
+  const qLower = q.toLowerCase();
 
-  const filtered =
-    activeTab === "all"
-      ? res.data
-      : res.data.filter((b) => b.status === activeTab);
+  const filtered = res.data.filter((b) => {
+    if (activeTab !== "all" && b.status !== activeTab) return false;
+    if (centerFilter && b.center_id !== centerFilter) return false;
+    if (qLower) {
+      const hay = `${b.id} ${b.child?.first_name ?? ""} ${b.center?.name ?? ""} ${b.pricing_plan?.name ?? ""}`.toLowerCase();
+      if (!hay.includes(qLower)) return false;
+    }
+    return true;
+  });
 
   return (
     <div>
@@ -87,7 +105,13 @@ async function ProviderBookingsContent({
               return (
                 <Link
                   key={tab.key}
-                  href={tab.href}
+                  href={(() => {
+                    const qs = new URLSearchParams();
+                    if (tab.key !== "all") qs.set("tab", tab.key);
+                    if (centerFilter) qs.set("center", centerFilter);
+                    if (q) qs.set("q", q);
+                    return qs.toString() ? `/provider/bookings?${qs.toString()}` : "/provider/bookings";
+                  })()}
                   role="tab"
                   aria-selected={isActive}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
@@ -108,6 +132,57 @@ async function ProviderBookingsContent({
               );
             })}
           </div>
+
+          <form
+            method="get"
+            action="/provider/bookings"
+            className="flex flex-col gap-3 rounded-[1.5rem] border border-foreground/8 bg-[#FFFDF9] p-4 shadow-[0_10px_28px_-24px_rgba(29,35,50,0.2)] sm:flex-row sm:items-center"
+          >
+            {activeTab !== "all" ? (
+              <input type="hidden" name="tab" value={activeTab} />
+            ) : null}
+            <div className="relative flex-1">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-foreground-muted" />
+              <input
+                type="search"
+                name="q"
+                defaultValue={q}
+                placeholder="Search child, centre, plan, or booking ID…"
+                className="w-full rounded-full border border-foreground/15 bg-background py-2 pr-4 pl-10 text-sm text-foreground placeholder:text-foreground-muted/70"
+              />
+            </div>
+            {centersRes.data.length > 1 ? (
+              <select
+                name="center"
+                defaultValue={centerFilter}
+                aria-label="Filter by daycare centre"
+                className="rounded-full border border-foreground/15 bg-background px-3.5 py-2 text-xs font-medium text-foreground"
+              >
+                <option value="">All centres</option>
+                {centersRes.data.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                className="rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background hover:bg-foreground/90"
+              >
+                Filter
+              </button>
+              {q || centerFilter || activeTab !== "all" ? (
+                <Link
+                  href="/provider/bookings"
+                  className="rounded-full border border-foreground/15 px-3 py-2 text-xs font-medium text-foreground-muted hover:text-foreground"
+                >
+                  Reset
+                </Link>
+              ) : null}
+            </div>
+          </form>
 
           {filtered.length === 0 ? (
             <EmptyState
@@ -130,6 +205,10 @@ async function ProviderBookingsContent({
                       <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[10px] font-semibold text-foreground-muted uppercase">
                         {b.booking_type}
                       </span>
+                      {b.child ? <AgeGroupBadge ageGroup={b.child.age_group} /> : null}
+                      <span className="rounded-full bg-surface-muted px-2.5 py-0.5 font-mono text-[10px] text-foreground-muted">
+                        #{b.id.slice(0, 8)}
+                      </span>
                     </div>
                     <h2 className="truncate text-base font-bold text-foreground">
                       {b.child?.first_name ?? "Child"} · {b.center?.name ?? "Centre"}
@@ -149,6 +228,9 @@ async function ProviderBookingsContent({
                   <div className="flex items-center justify-between gap-4 border-t border-foreground/8 pt-3.5 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
                     <p className="text-base font-bold text-foreground tabular-nums">
                       {formatCurrency(b.total_price_cents, b.currency)}
+                    </p>
+                    <p className="text-[10px] text-foreground-muted">
+                      {PAYMENT_STATUS_LABELS[b.payment_status]}
                     </p>
                     <Link
                       href={`/provider/bookings/${b.id}`}

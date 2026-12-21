@@ -513,13 +513,19 @@ export async function getProviderAvailabilityPageData(
 ): Promise<
   QueryResult<{
     slots: ProviderAvailabilitySlotRow[];
-    centers: Array<{ id: string; name: string; city: string; total_capacity: number }>;
+    centers: Array<{
+      id: string;
+      name: string;
+      city: string;
+      total_capacity: number;
+      is_published: boolean;
+    }>;
   }>
 > {
   const supabase = await createClient();
   const { data: centersData, error: centersError } = await supabase
     .from("daycare_centers")
-    .select("id, name, city, total_capacity")
+    .select("id, name, city, total_capacity, is_published")
     .eq("provider_id", providerId)
     .order("name", { ascending: true });
 
@@ -535,6 +541,7 @@ export async function getProviderAvailabilityPageData(
     name: string;
     city: string;
     total_capacity: number;
+    is_published: boolean;
   }>;
   if (centers.length === 0) {
     return { data: { slots: [], centers: [] }, error: null };
@@ -551,7 +558,7 @@ export async function getProviderAvailabilityPageData(
       centers.map((c) => c.id),
     )
     .order("starts_at", { ascending: true })
-    .limit(150);
+    .limit(400);
 
   if (error) {
     return {

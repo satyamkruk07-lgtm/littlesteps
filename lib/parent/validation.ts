@@ -175,9 +175,12 @@ export function validateCreateBookingInput(raw: {
   const bookingType = normalizeText(raw.bookingType);
   const slotId = normalizeText(raw.slotId) || null;
   const subscriptionId = normalizeText(raw.subscriptionId) || null;
-  const startsAt = normalizeText(raw.startsAt) || null;
-  const endsAt = normalizeText(raw.endsAt) || null;
+  const rawStartsAt = normalizeText(raw.startsAt) || null;
+  const rawEndsAt = normalizeText(raw.endsAt) || null;
   const parentNotes = normalizeText(raw.parentNotes) || null;
+
+  let startsAt: string | null = null;
+  let endsAt: string | null = null;
 
   const fieldErrors: FieldErrors<
     | "centerId"
@@ -199,8 +202,23 @@ export function validateCreateBookingInput(raw: {
     if (!subscriptionId || !isValidUuid(subscriptionId)) {
       fieldErrors.subscriptionId = "Select an active monthly subscription to book monthly care.";
     }
-    if (!slotId && (!startsAt || !endsAt)) {
-      fieldErrors.slotId = "Select a time slot or start/end window.";
+    if (slotId) {
+      if (!isValidUuid(slotId)) {
+        fieldErrors.slotId = "Invalid time slot selection.";
+      }
+    } else if (!rawStartsAt || !rawEndsAt) {
+      fieldErrors.slotId = "Select a time slot or start/end care window.";
+    } else {
+      const parsedStart = new Date(rawStartsAt);
+      const parsedEnd = new Date(rawEndsAt);
+      if (Number.isNaN(parsedStart.getTime()) || Number.isNaN(parsedEnd.getTime())) {
+        fieldErrors.slotId = "Enter a valid start and end date/time.";
+      } else if (parsedEnd <= parsedStart) {
+        fieldErrors.slotId = "End time must be after start time.";
+      } else {
+        startsAt = parsedStart.toISOString();
+        endsAt = parsedEnd.toISOString();
+      }
     }
   } else {
     if (!slotId || !isValidUuid(slotId)) {

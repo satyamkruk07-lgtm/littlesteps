@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isValidUuid } from "@/lib/parent/validation";
 import type {
+  AdminBookingModerationNoteRow,
   AdminBookingRow,
   AdminCaregiverRow,
   AdminCenterRow,
@@ -745,6 +746,111 @@ export async function getAdminBookingsList(filters?: {
   return { data: rows, error: null };
 }
 
+export interface AdminBookingsPageData {
+  bookings: AdminBookingRow[];
+  counts: {
+    total: number;
+    requested: number;
+    accepted: number;
+    completed: number;
+    rejected: number;
+    cancelled: number;
+  };
+  centers: Array<{ id: string; name: string; city: string }>;
+  providers: Array<{ id: string; organization_name: string }>;
+}
+
+export async function getAdminBookingsPageData(filters?: {
+  status?: BookingStatus | "";
+  q?: string;
+  centerId?: string;
+  providerId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+}): Promise<QueryResult<AdminBookingsPageData>> {
+  const supabase = await createClient();
+
+  let bookingsQuery = supabase
+    .from("bookings")
+    .select(BOOKING_SELECT)
+    .order("created_at", { ascending: false })
+    .limit(300);
+
+  if (filters?.status) bookingsQuery = bookingsQuery.eq("status", filters.status);
+  if (filters?.centerId && isValidUuid(filters.centerId)) {
+    bookingsQuery = bookingsQuery.eq("center_id", filters.centerId);
+  }
+  if (filters?.dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(filters.dateFrom)) {
+    bookingsQuery = bookingsQuery.gte("starts_at", `${filters.dateFrom}T00:00:00.000Z`);
+  }
+  if (filters?.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(filters.dateTo)) {
+    bookingsQuery = bookingsQuery.lte("starts_at", `${filters.dateTo}T23:59:59.999Z`);
+  }
+
+  const [bookingsRes, statusRowsRes, centersRes, providersRes] = await Promise.all([
+    bookingsQuery,
+    supabase.from("bookings").select("status").limit(5000),
+    supabase.from("daycare_centers").select("id, name, city").order("name", { ascending: true }),
+    supabase
+      .from("provider_profiles")
+      .select("id, organization_name")
+      .order("organization_name", { ascending: true }),
+  ]);
+
+  const counts = {
+    total: 0,
+    requested: 0,
+    accepted: 0,
+    completed: 0,
+    rejected: 0,
+    cancelled: 0,
+  };
+  for (const r of statusRowsRes.data ?? []) {
+    counts.total += 1;
+    if (r.status === "requested") counts.requested += 1;
+    else if (r.status === "accepted") counts.accepted += 1;
+    else if (r.status === "completed") counts.completed += 1;
+    else if (r.status === "rejected") counts.rejected += 1;
+    else if (r.status === "cancelled") counts.cancelled += 1;
+  }
+
+  if (bookingsRes.error) {
+    return {
+      data: { bookings: [], counts, centers: [], providers: [] },
+      error: "Unable to load bookings.",
+    };
+  }
+
+  let bookings = ((bookingsRes.data ?? []) as unknown as Record<string, unknown>[]).map(
+    normalizeBooking,
+  );
+
+  if (filters?.providerId && isValidUuid(filters.providerId)) {
+    bookings = bookings.filter((b) => b.center?.provider?.id === filters.providerId);
+  }
+
+  const q = filters?.q?.trim().toLowerCase() ?? "";
+  if (q) {
+    bookings = bookings.filter(
+      (b) =>
+        (b.parent?.full_name.toLowerCase().includes(q) ?? false) ||
+        (b.child?.first_name.toLowerCase().includes(q) ?? false) ||
+        (b.center?.name.toLowerCase().includes(q) ?? false) ||
+        (b.center?.provider?.organization_name.toLowerCase().includes(q) ?? false) ||
+        b.id.toLowerCase().includes(q),
+    );
+  }
+
+  return {
+    data: {
+      bookings,
+      counts,
+      centers: (centersRes.data ?? []) as Array<{ id: string; name: string; city: string }>,
+      providers: (providersRes.data ?? []) as Array<{ id: string; organization_name: string }>,
+    },
+    error: null,
+  };
+}
 export async function getAdminBookingDetail(
   bookingId: string,
 ): Promise<QueryResult<AdminBookingRow | null>> {
@@ -762,6 +868,23 @@ export async function getAdminBookingDetail(
     data: normalizeBooking(data as unknown as Record<string, unknown>),
     error: null,
   };
+}
+
+export async function getAdminBookingModerationNotes(
+  bookingId: string,
+): Promise<AdminBookingModerationNoteRow[]> {
+  if (!isValidUuid(bookingId)) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("booking_moderation_notes")
+    .select("id, booking_id, admin_user_id, action_status, note, created_at")
+    .eq("booking_id", bookingId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  // Gracefully return empty list if the proposed migration has not been applied yet.
+  if (error || !data) return [];
+  return data as AdminBookingModerationNoteRow[];
 }
 
 export async function getAdminSubscriptionsList(

@@ -71,6 +71,11 @@ async function DaycareDetailContent({
   } = res.data;
 
   const openSlots = availabilitySlots.filter((s) => s.booked_count < s.capacity);
+  const fullSlots = availabilitySlots.filter((s) => s.booked_count >= s.capacity);
+  const now = new Date();
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const defaultTomorrowDateKey = `${tomorrow.getUTCFullYear()}-${pad(tomorrow.getUTCMonth() + 1)}-${pad(tomorrow.getUTCDate())}`;
 
   return (
     <div className="space-y-8">
@@ -230,40 +235,81 @@ async function DaycareDetailContent({
           {/* Availability Slots */}
           <section className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-foreground">Upcoming Open Slots</h2>
-              <span className="font-mono text-xs text-foreground-muted">
-                {openSlots.length} available
-              </span>
+              <div>
+                <h2 className="text-lg font-bold text-foreground">Upcoming Schedule</h2>
+                <p className="mt-0.5 text-xs text-foreground-muted">
+                  Real-time capacity from published slots. Select your preferred slot in the booking panel.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full border border-[#9CD5BE] bg-mint-soft/75 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#1E543E]">
+                  {openSlots.length} open
+                </span>
+                {fullSlots.length > 0 ? (
+                  <span className="rounded-full border border-[#E8B2A7] bg-[#FFF0EC] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#8A2C1D]">
+                    {fullSlots.length} full
+                  </span>
+                ) : null}
+              </div>
             </div>
-            {openSlots.length === 0 ? (
-              <p className="mt-2 text-sm text-foreground-muted">
-                No upcoming open slots are published right now. Please check back as the
+            {availabilitySlots.length === 0 ? (
+              <p className="mt-3 text-sm text-foreground-muted">
+                No upcoming slots are published right now. Please check back as the
                 provider updates its schedule.
               </p>
             ) : (
-              <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-                {openSlots.slice(0, 12).map((slot) => {
-                  const remaining = slot.capacity - slot.booked_count;
-                  return (
-                    <div
-                      key={slot.id}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-background px-4 py-3 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                          <CalendarIcon className="h-3.5 w-3.5 text-peach-accent" />
-                          {formatShortDate(slot.starts_at)}
-                        </p>
-                        <p className="mt-0.5 text-foreground-muted">
-                          {formatTimeRange(slot.starts_at, slot.ends_at)} · {slot.slot_type}
-                        </p>
+              <div className="mt-4 space-y-3">
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {availabilitySlots.slice(0, 16).map((slot) => {
+                    const remaining = Math.max(0, slot.capacity - slot.booked_count);
+                    const isFull = remaining === 0;
+                    return (
+                      <div
+                        key={slot.id}
+                        className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${
+                          isFull
+                            ? "border-foreground/8 bg-surface/65 opacity-75"
+                            : "border-foreground/10 bg-background"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                            <CalendarIcon className="h-3.5 w-3.5 text-peach-accent" />
+                            {formatShortDate(slot.starts_at)}
+                          </p>
+                          <p className="mt-0.5 text-foreground-muted">
+                            {formatTimeRange(slot.starts_at, slot.ends_at)} ·{" "}
+                            <span className="capitalize">{slot.slot_type}</span>
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                            isFull
+                              ? "border-[#E8B2A7] bg-[#FFF0EC] text-[#8A2C1D]"
+                              : remaining === 1
+                                ? "border-[#EAD389] bg-sun-soft text-[#6F5512]"
+                                : "border-[#9CD5BE] bg-mint-soft/80 text-[#1E543E]"
+                          }`}
+                        >
+                          {isFull ? "Fully Booked" : `${remaining}/${slot.capacity} left`}
+                        </span>
                       </div>
-                      <span className="shrink-0 rounded-full border border-[#9CD5BE] bg-mint-soft/80 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#1E543E]">
-                        {remaining} open
-                      </span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+                {availabilitySlots.length > 16 ? (
+                  <p className="text-xs text-foreground-muted">
+                    Showing first 16 of {availabilitySlots.length} upcoming windows. All eligible slots are selectable in the booking panel.
+                  </p>
+                ) : null}
+                {openSlots.length > 0 ? (
+                  <a
+                    href="#booking-panel"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground underline underline-offset-4 hover:opacity-80 lg:hidden"
+                  >
+                    Select a slot to request care →
+                  </a>
+                ) : null}
               </div>
             )}
           </section>
@@ -346,10 +392,12 @@ async function DaycareDetailContent({
           <div className="lg:sticky lg:top-24 space-y-4">
             <DaycareBookingPanel
               centerId={center.id}
+              centerName={center.name}
               pricingPlans={pricingPlans}
               availabilitySlots={availabilitySlots}
               childrenList={children}
               activeSubscriptions={activeSubscriptions}
+              defaultDateKey={defaultTomorrowDateKey}
             />
 
             <div className="rounded-[1.5rem] border border-foreground/8 bg-surface/75 p-4 text-xs text-foreground-muted">

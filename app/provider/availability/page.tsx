@@ -21,6 +21,14 @@ async function AvailabilityContent() {
     ? await getProviderAvailabilityPageData(provider.id)
     : { data: { slots: [], centers: [] }, error: null };
 
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const toKey = (d: Date) =>
+    `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  const now = new Date();
+  const initialTodayKey = toKey(now);
+  const initialTomorrowKey = toKey(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+  const initialTwoWeeksKey = toKey(new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000));
+
   return (
     <div>
       <ParentPageHeader
@@ -44,6 +52,9 @@ async function AvailabilityContent() {
         <AvailabilityCalendarManager
           slots={res.data.slots}
           centers={res.data.centers}
+          initialTodayKey={initialTodayKey}
+          initialTomorrowKey={initialTomorrowKey}
+          initialTwoWeeksKey={initialTwoWeeksKey}
         />
       )}
     </div>

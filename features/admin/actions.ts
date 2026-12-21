@@ -53,8 +53,15 @@ function mapAdminDbError(message: string | undefined, fallback: string): string 
   if (msg.includes("physical capacity")) {
     return "Activating this subscription would exceed the centre's unified physical capacity.";
   }
-  if (msg.includes("terminal") || msg.includes("cannot transition")) {
-    return "This record cannot transition from its current terminal status.";
+  if (
+    msg.includes("terminal") ||
+    msg.includes("cannot transition") ||
+    msg.includes("invalid booking transition")
+  ) {
+    return "This booking has already changed status and cannot perform that transition. Refresh to view the latest state.";
+  }
+  if (msg.includes("unauthorized")) {
+    return "You are not authorized to perform this action on this record.";
   }
   return fallback;
 }
@@ -231,6 +238,10 @@ export async function adminToggleCenterPublishedAction(
   revalidatePath("/admin", "layout");
   revalidatePath("/admin/daycare-centres");
   revalidatePath(`/admin/daycare-centres/${centerId}`);
+  revalidatePath("/parent/daycare");
+  revalidatePath(`/parent/daycare/${centerId}`);
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/daycare-centres");
   return {
     status: "success",
     message: isPublished
@@ -292,6 +303,10 @@ export async function adminTransitionBookingAction(
   }
 
   const trimmedNotes = notes?.trim() || null;
+  if (trimmedNotes && trimmedNotes.length > 300) {
+    return { status: "error", message: "Notes must be 300 characters or fewer." };
+  }
+
   const { error } = await auth.supabase.rpc("transition_booking_status", {
     p_booking_id: bookingId,
     p_new_status: newStatus,
@@ -308,6 +323,17 @@ export async function adminTransitionBookingAction(
   revalidatePath("/admin", "layout");
   revalidatePath("/admin/bookings");
   revalidatePath(`/admin/bookings/${bookingId}`);
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/bookings");
+  revalidatePath("/parent/bookings/upcoming");
+  revalidatePath("/parent/bookings/history");
+  revalidatePath(`/parent/bookings/${bookingId}`);
+  revalidatePath("/parent/daycare");
+  revalidatePath("/parent/daycare/[id]", "page");
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/bookings");
+  revalidatePath(`/provider/bookings/${bookingId}`);
+  revalidatePath("/provider/availability");
   return { status: "success", message: `Booking transitioned to "${newStatus}".` };
 }
 
@@ -367,6 +393,10 @@ export async function adminTransitionSubscriptionAction(
 
   revalidatePath("/admin", "layout");
   revalidatePath("/admin/subscriptions");
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/subscriptions");
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/subscriptions");
   return { status: "success", message: `Subscription updated to "${newStatus}".` };
 }
 

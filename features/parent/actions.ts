@@ -32,17 +32,35 @@ function mapDbError(message: string | undefined, fallback: string): string {
     return "Administrator accounts cannot perform parent-only actions.";
   }
   if (
-    msg.includes("physical capacity") ||
-    msg.includes("fully booked") ||
-    msg.includes("slot capacity")
+    msg.includes("full capacity") ||
+    msg.includes("slot capacity") ||
+    msg.includes("at full capacity")
   ) {
-    return "This daycare slot or period has reached capacity. Please choose another available slot.";
+    return "Sorry, this time slot was just booked by another family. Please select another available time.";
+  }
+  if (msg.includes("physical capacity") || msg.includes("fully booked")) {
+    return "This daycare centre has reached its physical capacity for that window. Please choose another available time.";
+  }
+  if (msg.includes("missing or inactive")) {
+    return "This time slot is no longer active or available. Please refresh and choose another slot.";
+  }
+  if (
+    msg.includes("already started") ||
+    msg.includes("must be in the future")
+  ) {
+    return "This time slot has already started. Please choose an upcoming time slot.";
+  }
+  if (msg.includes("slot type")) {
+    return "The selected availability slot type does not match this pricing plan.";
+  }
+  if (msg.includes("falls outside the active")) {
+    return "The selected care window falls outside your active monthly subscription period.";
   }
   if (msg.includes("age group")) {
     return "The selected child's age group does not match this pricing plan.";
   }
   if (msg.includes("already has an active") || msg.includes("overlapping")) {
-    return "This child already has an active or requested booking during that time window.";
+    return "This child already has a pending or accepted booking during this time window. Please choose a different time.";
   }
   if (msg.includes("duplicate key") || msg.includes("unique constraint")) {
     return "A record for this item already exists.";
@@ -59,8 +77,15 @@ function mapDbError(message: string | undefined, fallback: string): string {
   if (msg.includes("unpublished") || msg.includes("unverified")) {
     return "This daycare center is currently unavailable for new requests.";
   }
-  if (msg.includes("terminal status") || msg.includes("cannot transition")) {
-    return "This record can no longer be changed in its current status.";
+  if (
+    msg.includes("terminal status") ||
+    msg.includes("cannot transition") ||
+    msg.includes("invalid booking transition")
+  ) {
+    return "This booking has already changed status. Refresh to view the latest state.";
+  }
+  if (msg.includes("unauthorized")) {
+    return "You are not authorized to perform this action on this record.";
   }
   return fallback;
 }
@@ -324,7 +349,14 @@ export async function createBookingAction(
   const created = data as { id?: string } | null;
   revalidatePath("/parent", "layout");
   revalidatePath("/parent/bookings");
+  revalidatePath("/parent/bookings/upcoming");
+  revalidatePath("/parent/daycare");
   revalidatePath(`/parent/daycare/${parsed.data.centerId}`);
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/bookings");
+  revalidatePath("/provider/availability");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/bookings");
   return {
     status: "success",
     createdId: created?.id,
@@ -370,7 +402,18 @@ export async function cancelBookingAction(
 
   revalidatePath("/parent", "layout");
   revalidatePath("/parent/bookings");
+  revalidatePath("/parent/bookings/upcoming");
+  revalidatePath("/parent/bookings/history");
   revalidatePath(`/parent/bookings/${bookingId}`);
+  revalidatePath("/parent/daycare");
+  revalidatePath("/parent/daycare/[id]", "page");
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/bookings");
+  revalidatePath(`/provider/bookings/${bookingId}`);
+  revalidatePath("/provider/availability");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/bookings");
+  revalidatePath(`/admin/bookings/${bookingId}`);
   return { status: "success", message: "Booking cancelled." };
 }
 
@@ -404,6 +447,8 @@ export async function toggleCompletedBookingContactAction(
   }
 
   revalidatePath(`/parent/bookings/${bookingId}`);
+  revalidatePath(`/provider/bookings/${bookingId}`);
+  revalidatePath(`/admin/bookings/${bookingId}`);
   return {
     status: "success",
     message: authorized
@@ -458,6 +503,11 @@ export async function createSubscriptionAction(
   const created = data as { id?: string } | null;
   revalidatePath("/parent", "layout");
   revalidatePath("/parent/subscriptions");
+  revalidatePath(`/parent/daycare/${parsed.data.centerId}`);
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/subscriptions");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/subscriptions");
   return {
     status: "success",
     createdId: created?.id,
@@ -501,6 +551,10 @@ export async function cancelSubscriptionAction(
 
   revalidatePath("/parent", "layout");
   revalidatePath("/parent/subscriptions");
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/subscriptions");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/subscriptions");
   return { status: "success", message: "Subscription cancelled." };
 }
 
@@ -623,6 +677,8 @@ export async function createReviewAction(
   if (parsed.data.centerId) {
     revalidatePath(`/parent/daycare/${parsed.data.centerId}`);
   }
+  revalidatePath("/provider/reviews");
+  revalidatePath("/admin/reviews");
   return {
     status: "success",
     message: "Thank you! Your review has been submitted.",

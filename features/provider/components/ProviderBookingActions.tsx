@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/parent/ConfirmDialog";
 import { PhoneIcon } from "@/components/provider/ProviderIcons";
@@ -24,6 +25,7 @@ export function ProviderBookingActions({
   status,
   postCompletionContactAuthorized,
 }: ProviderBookingActionsProps) {
+  const router = useRouter();
   const [notes, setNotes] = useState("");
   const [pendingAction, setPendingAction] = useState<PendingTransition>(null);
   const [feedback, setFeedback] = useState<ProviderActionState>({ status: "idle" });
@@ -75,7 +77,10 @@ export function ProviderBookingActions({
       setFeedback(res);
       if (res.status === "success") {
         setPendingAction(null);
+      } else {
+        setPendingAction(null);
       }
+      router.refresh();
     });
   };
 
@@ -85,6 +90,7 @@ export function ProviderBookingActions({
       const res = await providerGetParentContactAction(bookingId);
       if (!res.ok || !res.contact) {
         setContactError(res.error ?? "Contact details unavailable.");
+        router.refresh();
         return;
       }
       setContact(res.contact);

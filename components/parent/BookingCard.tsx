@@ -3,6 +3,7 @@ import {
   formatCurrency,
   formatShortDate,
   formatTimeRange,
+  PAYMENT_STATUS_LABELS,
 } from "@/lib/parent/format";
 import {
   ArrowRightIcon,
@@ -24,6 +25,9 @@ export function BookingCard({ booking }: BookingCardProps) {
           <BookingStatusBadge status={booking.status} />
           <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[10px] font-semibold text-foreground-muted uppercase">
             {booking.booking_type}
+          </span>
+          <span className="rounded-full bg-surface-muted px-2.5 py-0.5 font-mono text-[10px] text-foreground-muted">
+            #{booking.id.slice(0, 8)}
           </span>
         </div>
 
@@ -55,9 +59,12 @@ export function BookingCard({ booking }: BookingCardProps) {
 
       <div className="flex items-center justify-between gap-4 border-t border-foreground/8 pt-3.5 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
         <div className="sm:text-right">
-          <p className="text-[11px] font-medium text-foreground-muted">Estimated total</p>
+          <p className="text-[11px] font-medium text-foreground-muted">Booking total</p>
           <p className="text-base font-bold text-foreground tabular-nums">
             {formatCurrency(booking.total_price_cents, booking.currency)}
+          </p>
+          <p className="text-[10px] text-foreground-muted">
+            {PAYMENT_STATUS_LABELS[booking.payment_status]}
           </p>
         </div>
 

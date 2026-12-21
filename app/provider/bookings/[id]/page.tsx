@@ -10,6 +10,7 @@ import {
   ClockIcon,
 } from "@/components/parent/ParentIcons";
 import { AgeGroupBadge, BookingStatusBadge } from "@/components/parent/StatusBadge";
+import { BookingStatusTimeline } from "@/components/bookings/BookingStatusTimeline";
 import { ProviderBookingActions } from "@/features/provider/components/ProviderBookingActions";
 import { getProviderBookingDetail } from "@/features/provider/queries";
 import { requireRole } from "@/lib/auth/require-role";
@@ -83,6 +84,12 @@ async function ProviderBookingDetailContent({
             </div>
           </div>
 
+          <BookingStatusTimeline
+            status={booking.status}
+            createdAt={booking.created_at}
+            statusChangedAt={booking.status_changed_at}
+          />
+
           <dl className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-2xl bg-surface/75 p-4">
               <dt className="font-mono text-[10px] font-semibold tracking-wider text-foreground-muted uppercase">
@@ -142,7 +149,10 @@ async function ProviderBookingDetailContent({
           ) : null}
 
           <p className="border-t border-foreground/8 pt-4 font-mono text-[10px] text-foreground-muted break-all">
-            Booking ID: {booking.id} · Updated {formatDate(booking.status_changed_at)}
+            Ref: #{booking.id.slice(0, 8)} · Booking ID: {booking.id} · Updated{" "}
+            {formatDate(booking.status_changed_at)}
+            {booking.slot_id ? ` · Slot: ${booking.slot_id.slice(0, 8)}` : ""}
+            {booking.subscription_id ? ` · Sub: ${booking.subscription_id.slice(0, 8)}` : ""}
           </p>
         </section>
 

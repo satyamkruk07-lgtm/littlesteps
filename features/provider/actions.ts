@@ -70,8 +70,18 @@ function mapProviderDbError(message: string | undefined, fallback: string): stri
   if (msg.includes("physical capacity")) {
     return "Activating this subscription would exceed the centre's unified physical capacity.";
   }
-  if (msg.includes("terminal") || msg.includes("cannot transition")) {
-    return "This record can no longer transition from its current status.";
+  if (
+    msg.includes("terminal") ||
+    msg.includes("cannot transition") ||
+    msg.includes("invalid booking transition")
+  ) {
+    return "This booking has already changed status (for example, cancelled by the parent). Refresh to view the latest state.";
+  }
+  if (msg.includes("unauthorized")) {
+    return "You are not authorized to perform this action on this record.";
+  }
+  if (msg.includes("not found") || msg.includes("does not exist")) {
+    return "Record not found or no longer accessible.";
   }
   if (msg.includes("restricted to accepted bookings")) {
     return "Parent contact details are available only for accepted bookings or explicitly authorized completed bookings.";
@@ -1307,7 +1317,364 @@ export async function createAvailabilitySlotAction(
 
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/availability");
+  revalidatePath("/parent/daycare");
+  revalidatePath(`/parent/daycare/${parsed.data.centerId}`);
   return { status: "success", message: "Availability slot added." };
+}
+
+export async function editAvailabilitySlotAction(
+  slotId: string,
+  updates: {
+    slotType?: "hourly" | "daily";
+    startsAt?: string;
+    endsAt?: string;
+    capacity: number;
+    isActive: boolean;
+  },
+): Promise<ProviderActionState> {
+  const auth = await assertActionRole(["provider"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const provider = auth.context.providerProfile;
+  if (!provider) return { status: "error", message: "Provider profile required." };
+
+  if (!isValidUuid(slotId)) {
+    return { status: "error", message: "Invalid slot reference." };
+  }
+
+  if (!Number.isInteger(updates.capacity) || updates.capacity < 1 || updates.capacity > 500) {
+    return { status: "error", message: "Capacity must be a whole number from 1 to 500." };
+  }
+
+  const { data: existing, error: fetchError } = await auth.supabase
+    .from("availability_slots")
+    .select("id, center_id, slot_type, starts_at, ends_at, capacity, booked_count, is_active")
+    .eq("id", slotId)
+    .maybeSingle();
+
+  if (fetchError || !existing) {
+    return { status: "error", message: "Availability slot not found or access denied." };
+  }
+
+  const { data: ownedCenter } = await auth.supabase
+    .from("daycare_centers")
+    .select("id, total_capacity")
+    .eq("id", existing.center_id)
+    .eq("provider_id", provider.id)
+    .maybeSingle();
+
+  if (!ownedCenter) {
+    return { status: "error", message: "You do not own the daycare centre for this slot." };
+  }
+
+  if (updates.capacity > ownedCenter.total_capacity) {
+    return {
+      status: "error",
+      message: `Slot capacity cannot exceed centre total capacity (${ownedCenter.total_capacity}).`,
+    };
+  }
+
+  if (updates.capacity < existing.booked_count) {
+    return {
+      status: "error",
+      message: `Slot capacity cannot be lowered below current booked count (${existing.booked_count}).`,
+    };
+  }
+
+  const payload: {
+    slot_type?: "hourly" | "daily";
+    starts_at?: string;
+    ends_at?: string;
+    capacity: number;
+    is_active: boolean;
+  } = {
+    capacity: updates.capacity,
+    is_active: updates.isActive,
+  };
+
+  if (existing.booked_count === 0) {
+    if (updates.slotType === "hourly" || updates.slotType === "daily") {
+      payload.slot_type = updates.slotType;
+    }
+    if (updates.startsAt && updates.endsAt) {
+      const s = new Date(updates.startsAt);
+      const e = new Date(updates.endsAt);
+      if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e <= s) {
+        return { status: "error", message: "End time must be after start time." };
+      }
+      if (s.getTime() <= Date.now()) {
+        return { status: "error", message: "Slot start time must be in the future." };
+      }
+      payload.starts_at = s.toISOString();
+      payload.ends_at = e.toISOString();
+    }
+  }
+
+  const { error } = await auth.supabase
+    .from("availability_slots")
+    .update(payload)
+    .eq("id", slotId);
+
+  if (error) {
+    return {
+      status: "error",
+      message: mapProviderDbError(error.message, "Unable to update availability slot."),
+    };
+  }
+
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/availability");
+  revalidatePath("/parent/daycare");
+  revalidatePath(`/parent/daycare/${existing.center_id}`);
+  return { status: "success", message: "Availability slot updated." };
+}
+
+export async function bulkCreateAvailabilitySlotsAction(
+  _prevState: ProviderActionState,
+  formData: FormData,
+): Promise<ProviderActionState> {
+  const auth = await assertActionRole(["provider"]);
+  if (!auth.ok) return { status: "error", message: auth.error };
+
+  const provider = auth.context.providerProfile;
+  if (!provider) return { status: "error", message: "Provider profile required." };
+
+  const centerId = String(formData.get("centerId") ?? "").trim();
+  const slotType = String(formData.get("slotType") ?? "").trim();
+  const startDateStr = String(formData.get("startDate") ?? "").trim();
+  const endDateStr = String(formData.get("endDate") ?? "").trim();
+  const startTimeStr = String(formData.get("startTime") ?? "").trim();
+  const endTimeStr = String(formData.get("endTime") ?? "").trim();
+  const capacity = Number(formData.get("capacity"));
+  const isActive =
+    formData.get("isActive") === "on" || formData.get("isActive") === "true";
+  const tzOffsetRaw = Number(formData.get("tzOffsetMinutes") ?? 0);
+  const tzOffsetMinutes =
+    Number.isFinite(tzOffsetRaw) && tzOffsetRaw >= -840 && tzOffsetRaw <= 840
+      ? Math.trunc(tzOffsetRaw)
+      : 0;
+  const rawTimeZone = String(formData.get("timeZone") ?? "").trim();
+  const safeTimeZone = (() => {
+    if (!rawTimeZone) return null;
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: rawTimeZone });
+      return rawTimeZone;
+    } catch {
+      return null;
+    }
+  })();
+
+  // Convert a wall-clock date/time in an IANA timezone to UTC milliseconds (DST-safe).
+  const wallClockToUtcMs = (
+    year: number,
+    monthZeroIndexed: number,
+    day: number,
+    hour: number,
+    minute: number,
+  ): number => {
+    const naiveUtcMs = Date.UTC(year, monthZeroIndexed, day, hour, minute);
+    if (!safeTimeZone) {
+      return naiveUtcMs + tzOffsetMinutes * 60 * 1000;
+    }
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: safeTimeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    const toOffsetMs = (utcMs: number): number => {
+      const parts = fmt.formatToParts(new Date(utcMs));
+      const pick = (t: string) =>
+        Number(parts.find((p) => p.type === t)?.value ?? "0");
+      const zonedAsUtc = Date.UTC(
+        pick("year"),
+        pick("month") - 1,
+        pick("day"),
+        pick("hour"),
+        pick("minute"),
+        pick("second"),
+      );
+      return zonedAsUtc - utcMs;
+    };
+    const firstGuess = naiveUtcMs - toOffsetMs(naiveUtcMs);
+    // Re-evaluate once to handle DST transitions cleanly.
+    return naiveUtcMs - toOffsetMs(firstGuess);
+  };
+  const weekdays = formData
+    .getAll("weekdays")
+    .map((v) => Number(v))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+
+  if (!isValidUuid(centerId)) {
+    return { status: "error", message: "Please select a valid daycare centre." };
+  }
+  if (slotType !== "hourly" && slotType !== "daily") {
+    return { status: "error", message: "Slot type must be hourly or daily." };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDateStr) || !/^\d{4}-\d{2}-\d{2}$/.test(endDateStr)) {
+    return { status: "error", message: "Select a valid start and end date." };
+  }
+  if (!/^\d{2}:\d{2}$/.test(startTimeStr) || !/^\d{2}:\d{2}$/.test(endTimeStr)) {
+    return { status: "error", message: "Select valid start and end times." };
+  }
+  if (weekdays.length === 0) {
+    return { status: "error", message: "Select at least one weekday to repeat." };
+  }
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 500) {
+    return { status: "error", message: "Capacity must be a whole number from 1 to 500." };
+  }
+
+  const [sy, sm, sd] = startDateStr.split("-").map(Number);
+  const [ey, em, ed] = endDateStr.split("-").map(Number);
+  const [sh, smin] = startTimeStr.split(":").map(Number);
+  const [eh, emin] = endTimeStr.split(":").map(Number);
+
+  if (eh * 60 + emin <= sh * 60 + smin) {
+    return { status: "error", message: "End time must be after start time." };
+  }
+
+  const rangeStartUtc = Date.UTC(sy, sm - 1, sd);
+  const rangeEndUtc = Date.UTC(ey, em - 1, ed);
+  const daySpan = Math.floor((rangeEndUtc - rangeStartUtc) / (24 * 60 * 60 * 1000)) + 1;
+  if (daySpan < 1 || daySpan > 60) {
+    return { status: "error", message: "Bulk schedule range must be between 1 and 60 days." };
+  }
+
+  const { data: ownedCenter } = await auth.supabase
+    .from("daycare_centers")
+    .select("id, total_capacity")
+    .eq("id", centerId)
+    .eq("provider_id", provider.id)
+    .maybeSingle();
+
+  if (!ownedCenter) {
+    return { status: "error", message: "You do not own the selected daycare centre." };
+  }
+  if (capacity > ownedCenter.total_capacity) {
+    return {
+      status: "error",
+      message: `Slot capacity (${capacity}) cannot exceed centre total capacity (${ownedCenter.total_capacity}).`,
+    };
+  }
+
+  const nowMs = Date.now();
+  const candidates: Array<{
+    center_id: string;
+    slot_type: "hourly" | "daily";
+    starts_at: string;
+    ends_at: string;
+    capacity: number;
+    is_active: boolean;
+  }> = [];
+  let skippedPast = 0;
+  const weekdaySet = new Set(weekdays);
+
+  for (let i = 0; i < daySpan; i += 1) {
+    const dayDate = new Date(rangeStartUtc + i * 24 * 60 * 60 * 1000);
+    if (!weekdaySet.has(dayDate.getUTCDay())) continue;
+
+    // Convert wall-clock time in provider timezone to UTC (DST-safe when IANA timeZone is provided).
+    const startMs = wallClockToUtcMs(
+      dayDate.getUTCFullYear(),
+      dayDate.getUTCMonth(),
+      dayDate.getUTCDate(),
+      sh,
+      smin,
+    );
+    const endMs = wallClockToUtcMs(
+      dayDate.getUTCFullYear(),
+      dayDate.getUTCMonth(),
+      dayDate.getUTCDate(),
+      eh,
+      emin,
+    );
+
+    if (startMs <= nowMs) {
+      skippedPast += 1;
+      continue;
+    }
+
+    candidates.push({
+      center_id: centerId,
+      slot_type: slotType,
+      starts_at: new Date(startMs).toISOString(),
+      ends_at: new Date(endMs).toISOString(),
+      capacity,
+      is_active: isActive,
+    });
+  }
+
+  if (candidates.length > 120) {
+    return {
+      status: "error",
+      message: `This rule generates ${candidates.length} slots. Please keep bulk batches to 120 slots or fewer.`,
+    };
+  }
+  if (candidates.length === 0) {
+    return {
+      status: "error",
+      message:
+        skippedPast > 0
+          ? "All matching dates are in the past. Choose future dates."
+          : "No dates matched the selected weekdays.",
+    };
+  }
+
+  const minIso = new Date(new Date(candidates[0].starts_at).getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const maxIso = new Date(
+    new Date(candidates[candidates.length - 1].ends_at).getTime() + 24 * 60 * 60 * 1000,
+  ).toISOString();
+  const { data: existingRows } = await auth.supabase
+    .from("availability_slots")
+    .select("starts_at, ends_at")
+    .eq("center_id", centerId)
+    .eq("slot_type", slotType)
+    .gte("starts_at", minIso)
+    .lte("ends_at", maxIso);
+
+  const existingKeys = new Set(
+    (existingRows ?? []).map(
+      (r) => `${new Date(r.starts_at).getTime()}_${new Date(r.ends_at).getTime()}`,
+    ),
+  );
+
+  const toInsert = candidates.filter(
+    (c) => !existingKeys.has(`${new Date(c.starts_at).getTime()}_${new Date(c.ends_at).getTime()}`),
+  );
+  const skippedDuplicates = candidates.length - toInsert.length;
+
+  if (toInsert.length === 0) {
+    return {
+      status: "error",
+      message: `All ${skippedDuplicates} matching slot(s) already exist for this centre.`,
+    };
+  }
+
+  const { error } = await auth.supabase.from("availability_slots").insert(toInsert);
+  if (error) {
+    return {
+      status: "error",
+      message: mapProviderDbError(error.message, "Unable to create bulk availability slots."),
+    };
+  }
+
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/availability");
+  revalidatePath("/parent/daycare");
+  revalidatePath(`/parent/daycare/${centerId}`);
+
+  const parts = [`Created ${toInsert.length} slot${toInsert.length === 1 ? "" : "s"}.`];
+  if (skippedDuplicates > 0) {
+    parts.push(`Skipped ${skippedDuplicates} duplicate${skippedDuplicates === 1 ? "" : "s"}.`);
+  }
+  if (skippedPast > 0) {
+    parts.push(`Skipped ${skippedPast} past date${skippedPast === 1 ? "" : "s"}.`);
+  }
+  return { status: "success", message: parts.join(" ") };
 }
 
 export async function updateAvailabilitySlotAction(
@@ -1325,10 +1692,12 @@ export async function updateAvailabilitySlotAction(
   if (typeof updates.capacity === "number") payload.capacity = updates.capacity;
   if (typeof updates.isActive === "boolean") payload.is_active = updates.isActive;
 
-  const { error } = await auth.supabase
+  const { data: updatedSlot, error } = await auth.supabase
     .from("availability_slots")
     .update(payload)
-    .eq("id", slotId);
+    .eq("id", slotId)
+    .select("center_id")
+    .maybeSingle();
 
   if (error) {
     return {
@@ -1339,6 +1708,10 @@ export async function updateAvailabilitySlotAction(
 
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/availability");
+  revalidatePath("/parent/daycare");
+  if (updatedSlot?.center_id) {
+    revalidatePath(`/parent/daycare/${updatedSlot.center_id}`);
+  }
   return { status: "success", message: "Availability slot updated." };
 }
 
@@ -1352,10 +1725,12 @@ export async function deleteAvailabilitySlotAction(
     return { status: "error", message: "Invalid slot reference." };
   }
 
-  const { error } = await auth.supabase
+  const { data: deletedSlot, error } = await auth.supabase
     .from("availability_slots")
     .delete()
-    .eq("id", slotId);
+    .eq("id", slotId)
+    .select("center_id")
+    .maybeSingle();
 
   if (error) {
     return {
@@ -1369,6 +1744,10 @@ export async function deleteAvailabilitySlotAction(
 
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/availability");
+  revalidatePath("/parent/daycare");
+  if (deletedSlot?.center_id) {
+    revalidatePath(`/parent/daycare/${deletedSlot.center_id}`);
+  }
   return { status: "success", message: "Unbooked availability slot deleted." };
 }
 
@@ -1412,6 +1791,17 @@ export async function providerTransitionBookingAction(
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/bookings");
   revalidatePath(`/provider/bookings/${bookingId}`);
+  revalidatePath("/provider/availability");
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/bookings");
+  revalidatePath("/parent/bookings/upcoming");
+  revalidatePath("/parent/bookings/history");
+  revalidatePath(`/parent/bookings/${bookingId}`);
+  revalidatePath("/parent/daycare");
+  revalidatePath("/parent/daycare/[id]", "page");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/bookings");
+  revalidatePath(`/admin/bookings/${bookingId}`);
   return { status: "success", message: `Booking marked as ${newStatus}.` };
 }
 
@@ -1488,6 +1878,10 @@ export async function providerTransitionSubscriptionAction(
 
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/subscriptions");
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/subscriptions");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/subscriptions");
   return { status: "success", message: `Subscription updated to ${newStatus}.` };
 }
 

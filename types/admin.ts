@@ -96,6 +96,15 @@ export interface AdminCaregiverRow {
   } | null;
 }
 
+export interface AdminBookingModerationNoteRow {
+  id: string;
+  booking_id: string;
+  admin_user_id: string | null;
+  action_status: BookingStatus | null;
+  note: string;
+  created_at: string;
+}
+
 export interface AdminBookingRow {
   id: string;
   parent_id: string;

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/parent/ConfirmDialog";
 import {
@@ -23,6 +24,7 @@ export function BookingDetailActions({
   postCompletionContactAuthorized,
   existingReviewId,
 }: BookingDetailActionsProps) {
+  const router = useRouter();
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [cancelNotes, setCancelNotes] = useState("");
   const [feedback, setFeedback] = useState<SimpleActionState>({ status: "idle" });
@@ -39,6 +41,7 @@ export function BookingDetailActions({
       if (res.status === "success") {
         setConfirmCancelOpen(false);
       }
+      router.refresh();
     });
   };
 
@@ -49,6 +52,7 @@ export function BookingDetailActions({
       if (res.status === "success") {
         setContactAllowed(nextValue);
       }
+      router.refresh();
     });
   };
 

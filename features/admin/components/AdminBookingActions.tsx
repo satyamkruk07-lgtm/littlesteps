@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/parent/ConfirmDialog";
 import { PhoneIcon } from "@/components/provider/ProviderIcons";
@@ -22,6 +23,7 @@ export function AdminBookingActions({
   status: BookingStatus;
   postCompletionContactAuthorized: boolean;
 }) {
+  const router = useRouter();
   const [notes, setNotes] = useState("");
   const [target, setTarget] = useState<Target>(null);
   const [feedback, setFeedback] = useState<AdminActionState>({ status: "idle" });
@@ -37,7 +39,11 @@ export function AdminBookingActions({
     startTransition(async () => {
       const res = await adminTransitionBookingAction(bookingId, target, notes);
       setFeedback(res);
-      if (res.status === "success") setTarget(null);
+      if (res.status === "success") {
+        setNotes("");
+      }
+      setTarget(null);
+      router.refresh();
     });
   };
 
@@ -63,9 +69,16 @@ export function AdminBookingActions({
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
             maxLength={300}
-            placeholder="Optional moderation note…"
+            placeholder="Optional internal moderation note (admin-only)…"
             className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-xs"
           />
+          <p className="text-[10px] leading-relaxed text-foreground-muted">
+            Internal admin moderation notes are stored privately in{" "}
+            <code className="font-mono">booking_moderation_notes</code> (never
+            visible to parents/providers and never overwriting{" "}
+            <code className="font-mono">provider_notes</code>) once the
+            refinement migration is applied.
+          </p>
           <div className="flex flex-col gap-2">
             {status === "requested" ? (
               <>
@@ -135,8 +148,12 @@ export function AdminBookingActions({
               onClick={() =>
                 startTransition(async () => {
                   const res = await adminGetBookingContactAction(bookingId);
-                  if (!res.ok || !res.contact) setContactErr(res.error ?? "Unavailable");
-                  else setContact(res.contact);
+                  if (!res.ok || !res.contact) {
+                    setContactErr(res.error ?? "Unavailable");
+                    router.refresh();
+                  } else {
+                    setContact(res.contact);
+                  }
                 })
               }
               className="w-full rounded-full border border-foreground/15 bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"

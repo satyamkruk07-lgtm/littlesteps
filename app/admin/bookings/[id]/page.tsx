@@ -8,8 +8,12 @@ import { LoadingState } from "@/components/parent/LoadingState";
 import { ArrowLeftIcon } from "@/components/parent/ParentIcons";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
 import { AgeGroupBadge, BookingStatusBadge } from "@/components/parent/StatusBadge";
+import { BookingStatusTimeline } from "@/components/bookings/BookingStatusTimeline";
 import { AdminBookingActions } from "@/features/admin/components/AdminBookingActions";
-import { getAdminBookingDetail } from "@/features/admin/queries";
+import {
+  getAdminBookingDetail,
+  getAdminBookingModerationNotes,
+} from "@/features/admin/queries";
 import { requireRole } from "@/lib/auth/require-role";
 import {
   BILLING_UNIT_LABELS,
@@ -36,7 +40,10 @@ async function AdminBookingDetailContent({
     params,
   ]);
 
-  const res = await getAdminBookingDetail(id);
+  const [res, moderationNotes] = await Promise.all([
+    getAdminBookingDetail(id),
+    getAdminBookingModerationNotes(id),
+  ]);
   if (res.error) {
     return (
       <ErrorState
@@ -72,6 +79,11 @@ async function AdminBookingDetailContent({
 
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 lg:col-span-7 space-y-5">
+          <BookingStatusTimeline
+            status={b.status}
+            createdAt={b.created_at}
+            statusChangedAt={b.status_changed_at}
+          />
           <h2 className="text-base font-bold text-foreground">Booking Summary</h2>
           <dl className="grid gap-3.5 text-sm sm:grid-cols-2">
             <div>
@@ -154,10 +166,60 @@ async function AdminBookingDetailContent({
 
           {b.provider_notes ? (
             <div className="rounded-2xl bg-surface/75 p-4 text-xs">
-              <p className="font-semibold text-foreground">Provider / Admin Notes</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-foreground">Provider Notes</p>
+                <span className="rounded-full bg-background px-2 py-0.5 font-mono text-[10px] text-foreground-muted">
+                  Visible to family &amp; provider
+                </span>
+              </div>
               <p className="mt-1 text-foreground-muted">{b.provider_notes}</p>
             </div>
           ) : null}
+
+          <div className="rounded-2xl border border-foreground/10 bg-surface/55 p-4 text-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-foreground">
+                Internal Admin Moderation Notes
+              </p>
+              <span className="rounded-full border border-foreground/12 bg-background px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground-muted">
+                Admin-only · Private
+              </span>
+            </div>
+            {moderationNotes.length === 0 ? (
+              <p className="text-foreground-muted">
+                No internal moderation notes recorded for this booking.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {moderationNotes.map((item) => (
+                  <li
+                    key={item.id}
+                    className="rounded-xl border border-foreground/8 bg-background p-3 space-y-1"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {item.action_status ? (
+                        <BookingStatusBadge status={item.action_status} />
+                      ) : (
+                        <span className="font-mono text-[10px] text-foreground-muted">
+                          Moderation note
+                        </span>
+                      )}
+                      <span className="font-mono text-[10px] text-foreground-muted">
+                        {formatDate(item.created_at)}
+                      </span>
+                    </div>
+                    <p className="text-foreground leading-relaxed">{item.note}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <p className="border-t border-foreground/8 pt-3 font-mono text-[10px] text-foreground-muted break-all">
+            Ref: #{b.id.slice(0, 8)}
+            {b.slot_id ? ` · Slot: ${b.slot_id}` : ""}
+            {b.subscription_id ? ` · Subscription: ${b.subscription_id}` : ""}
+          </p>
         </section>
 
         <aside className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 lg:col-span-5 space-y-4">

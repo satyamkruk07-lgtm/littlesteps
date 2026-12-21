@@ -11,6 +11,7 @@ import {
   MapPinIcon,
 } from "@/components/parent/ParentIcons";
 import { AgeGroupBadge, BookingStatusBadge } from "@/components/parent/StatusBadge";
+import { BookingStatusTimeline } from "@/components/bookings/BookingStatusTimeline";
 import { BookingDetailActions } from "@/features/parent/components/BookingDetailActions";
 import { requireRole } from "@/lib/auth/require-role";
 import {
@@ -98,6 +99,12 @@ async function BookingDetailContent({
             </div>
           </div>
 
+          <BookingStatusTimeline
+            status={booking.status}
+            createdAt={booking.created_at}
+            statusChangedAt={booking.status_changed_at}
+          />
+
           <dl className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-2xl bg-surface/75 p-4">
               <dt className="font-mono text-[10px] font-semibold tracking-wider text-foreground-muted uppercase">
@@ -173,7 +180,9 @@ async function BookingDetailContent({
           ) : null}
 
           <div className="border-t border-foreground/8 pt-4 font-mono text-[10px] text-foreground-muted break-all">
-            Booking ID: {booking.id} · Submitted {formatDate(booking.created_at)}
+            Booking Ref: #{booking.id.slice(0, 8)} · Full ID: {booking.id} · Submitted{" "}
+            {formatDate(booking.created_at)}
+            {booking.subscription_id ? ` · Subscription: ${booking.subscription_id.slice(0, 8)}` : ""}
           </div>
         </section>
 

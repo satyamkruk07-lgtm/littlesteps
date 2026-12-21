@@ -430,7 +430,7 @@ export async function getDaycareDetailData(
         .eq("is_active", true)
         .gte("starts_at", nowIso)
         .order("starts_at", { ascending: true })
-        .limit(40),
+        .limit(120),
       supabase
         .from("caregivers")
         .select(

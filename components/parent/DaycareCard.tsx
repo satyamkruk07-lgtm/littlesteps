@@ -117,13 +117,23 @@ export function DaycareCard({ center }: DaycareCardProps) {
             )}
           </div>
 
-          <Link
-            href={`/parent/daycare/${center.id}`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background transition hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
-            View Details
-            <ArrowRightIcon className="h-3.5 w-3.5" />
-          </Link>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {center.upcoming_open_slots > 0 ? (
+              <Link
+                href={`/parent/daycare/${center.id}#booking-panel`}
+                className="inline-flex items-center gap-1 rounded-full bg-mint-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+              >
+                Book Now
+              </Link>
+            ) : null}
+            <Link
+              href={`/parent/daycare/${center.id}`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background transition hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              View Details
+              <ArrowRightIcon className="h-3.5 w-3.5" />
+            </Link>
+          </div>
           </div>
         </div>
       </div>

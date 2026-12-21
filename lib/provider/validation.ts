@@ -413,6 +413,9 @@ export function validateAvailabilitySlotInput(raw: {
   if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end <= start) {
     fieldErrors.endsAt = "End time must be after start time.";
   }
+  if (!Number.isNaN(start.getTime()) && start.getTime() <= Date.now()) {
+    fieldErrors.startsAt = "Slot start time must be in the future.";
+  }
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 500) {
     fieldErrors.capacity = "Capacity must be a whole number from 1 to 500.";
   }
