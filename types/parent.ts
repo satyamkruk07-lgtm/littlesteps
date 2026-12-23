@@ -35,6 +35,19 @@ export interface DemoPaymentSummary {
   created_at: string;
 }
 
+export interface DemoPaymentRpcResult {
+  id: string;
+  booking_id: string | null;
+  subscription_id: string | null;
+  amount_cents: number;
+  currency: string;
+  payment_status: DemoPaymentStatus;
+  payment_mode: "demo";
+  transaction_reference: string;
+  paid_at: string | null;
+  created_at: string;
+}
+
 export interface DemoPaymentRecord {
   id: string;
   user_id: string;

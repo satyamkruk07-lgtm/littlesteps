@@ -12,7 +12,7 @@ import {
   validateReviewInput,
 } from "@/lib/parent/validation";
 import type { FieldErrors } from "@/lib/auth/validation";
-import type { DemoPaymentRecord } from "@/types/parent";
+import type { DemoPaymentRpcResult, DemoPaymentStatus } from "@/types/parent";
 
 export interface ParentProfileActionState {
   status: "idle" | "saved" | "error";
@@ -803,7 +803,7 @@ export async function requestPasswordResetFromSettingsAction(): Promise<SimpleAc
 export interface DemoCheckoutActionResult {
   status: "idle" | "success" | "error";
   message?: string;
-  payment?: DemoPaymentRecord;
+  payment?: DemoPaymentRpcResult;
 }
 
 export async function processDemoPaymentAction(input: {
@@ -905,7 +905,27 @@ export async function processDemoPaymentAction(input: {
     };
   }
 
-  const payment = data as DemoPaymentRecord;
+  const rawRow = Array.isArray(data) ? data[0] : data;
+  if (!rawRow || typeof rawRow !== "object") {
+    return {
+      status: "error",
+      message: "Demo payment response could not be verified. Please check Payment History.",
+    };
+  }
+
+  const row = rawRow as Record<string, unknown>;
+  const payment: DemoPaymentRpcResult = {
+    id: String(row.id),
+    booking_id: row.booking_id ? String(row.booking_id) : null,
+    subscription_id: row.subscription_id ? String(row.subscription_id) : null,
+    amount_cents: Number(row.amount_cents),
+    currency: String(row.currency),
+    payment_status: row.payment_status as DemoPaymentStatus,
+    payment_mode: "demo",
+    transaction_reference: String(row.transaction_reference),
+    paid_at: row.paid_at ? String(row.paid_at) : null,
+    created_at: String(row.created_at),
+  };
 
   revalidatePath("/parent", "layout");
   revalidatePath("/parent/payments");

@@ -26,7 +26,7 @@ import type {
   AgeGroup,
   BookingStatus,
   BookingType,
-  DemoPaymentRecord,
+  DemoPaymentRpcResult,
   DemoPaymentSummary,
   SubscriptionStatus,
 } from "@/types/parent";
@@ -60,7 +60,7 @@ export function DemoCheckoutPanel({
 }) {
   const router = useRouter();
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
-  const [completedPayment, setCompletedPayment] = useState<DemoPaymentRecord | null>(
+  const [completedPayment, setCompletedPayment] = useState<DemoPaymentRpcResult | null>(
     null,
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -364,8 +364,9 @@ export function DemoCheckoutPanel({
                 </span>
               </div>
               <p className="font-medium">
-                {completedPayment.failure_reason ||
-                  "Simulated payment did not complete. Click Pay Now — Demo to try again."}
+                {completedPayment.payment_status === "cancelled"
+                  ? "Simulated demo checkout was cancelled. Click Pay Now — Demo to try again."
+                  : "Simulated demo payment failed (for evaluation testing). Click Pay Now — Demo to try again."}
               </p>
             </div>
           ) : null}
