@@ -9,7 +9,11 @@ import {
   CalendarIcon,
   ClockIcon,
 } from "@/components/parent/ParentIcons";
-import { AgeGroupBadge, BookingStatusBadge } from "@/components/parent/StatusBadge";
+import {
+  AgeGroupBadge,
+  BookingStatusBadge,
+  DemoPaymentStatusBadge,
+} from "@/components/parent/StatusBadge";
 import { BookingStatusTimeline } from "@/components/bookings/BookingStatusTimeline";
 import { ProviderBookingActions } from "@/features/provider/components/ProviderBookingActions";
 import { getProviderBookingDetail } from "@/features/provider/queries";
@@ -156,7 +160,55 @@ async function ProviderBookingDetailContent({
           </p>
         </section>
 
-        <aside className="lg:col-span-4">
+        <aside className="space-y-4 lg:col-span-4">
+          <div className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-foreground">Demo Payment Status</h2>
+              {booking.latest_payment ? (
+                <DemoPaymentStatusBadge status={booking.latest_payment.payment_status} />
+              ) : booking.booking_type === "monthly" ? (
+                <span className="rounded-full bg-lavender-soft px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#4E3B87]">
+                  Monthly Plan
+                </span>
+              ) : null}
+            </div>
+
+            {booking.booking_type === "monthly" ? (
+              <p className="text-xs leading-relaxed text-foreground-muted">
+                Covered under the parent&apos;s monthly subscription plan.
+              </p>
+            ) : booking.latest_payment ? (
+              <dl className="space-y-1.5 rounded-2xl bg-surface/65 p-3.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-foreground-muted">Mode</dt>
+                  <dd className="font-mono font-bold text-[#6F5512]">DEMO</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-foreground-muted">Reference</dt>
+                  <dd className="font-mono font-semibold text-foreground">
+                    {booking.latest_payment.transaction_reference}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-foreground-muted">Amount (Demo)</dt>
+                  <dd className="font-semibold text-foreground tabular-nums">
+                    {formatCurrency(
+                      booking.latest_payment.amount_cents,
+                      booking.latest_payment.currency,
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="text-xs leading-relaxed text-foreground-muted">
+                No demo checkout transaction recorded for this booking yet.
+              </p>
+            )}
+            <p className="text-[11px] leading-relaxed text-foreground-muted">
+              Evaluation mode only. Booking acceptance/rejection remains under provider authority.
+            </p>
+          </div>
+
           <div className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6">
             <h2 className="mb-4 text-base font-bold text-foreground">
               Manage Booking

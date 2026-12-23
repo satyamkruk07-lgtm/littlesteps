@@ -2,7 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/parent/ConfirmDialog";
-import { SubscriptionStatusBadge } from "@/components/parent/StatusBadge";
+import {
+  DemoPaymentStatusBadge,
+  SubscriptionStatusBadge,
+} from "@/components/parent/StatusBadge";
 import {
   providerTransitionSubscriptionAction,
   type ProviderActionState,
@@ -76,6 +79,9 @@ export function ProviderSubscriptionsList({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <SubscriptionStatusBadge status={sub.status} />
+                {sub.latest_payment ? (
+                  <DemoPaymentStatusBadge status={sub.latest_payment.payment_status} />
+                ) : null}
                 <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[10px] font-medium text-foreground-muted">
                   {PAYMENT_STATUS_LABELS[sub.payment_status]}
                 </span>

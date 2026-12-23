@@ -11,7 +11,11 @@ import {
   SearchIcon,
 } from "@/components/parent/ParentIcons";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
-import { AgeGroupBadge, BookingStatusBadge } from "@/components/parent/StatusBadge";
+import {
+  AgeGroupBadge,
+  BookingStatusBadge,
+  DemoPaymentStatusBadge,
+} from "@/components/parent/StatusBadge";
 import { getProviderBookings, getProviderCenters } from "@/features/provider/queries";
 import { requireRole } from "@/lib/auth/require-role";
 import {
@@ -202,6 +206,13 @@ async function ProviderBookingsContent({
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <BookingStatusBadge status={b.status} />
+                      {b.latest_payment ? (
+                        <DemoPaymentStatusBadge status={b.latest_payment.payment_status} />
+                      ) : b.booking_type === "monthly" ? (
+                        <span className="rounded-full bg-lavender-soft px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#4E3B87]">
+                          Monthly Plan
+                        </span>
+                      ) : null}
                       <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[10px] font-semibold text-foreground-muted uppercase">
                         {b.booking_type}
                       </span>

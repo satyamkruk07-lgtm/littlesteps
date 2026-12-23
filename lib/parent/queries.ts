@@ -11,9 +11,11 @@ import type {
   DaycareCardModel,
   DaycareCenterSummary,
   DaycareDetailData,
+  DemoPaymentSummary,
   EligibleReviewBooking,
   NotificationRecord,
   ParentOverviewData,
+  ParentPaymentListItem,
   ParentReviewRecord,
   PricingPlanRecord,
   PublicReviewRecord,
@@ -75,6 +77,129 @@ function normalizeSubscriptionRow(row: Record<string, unknown>): SubscriptionLis
         | SubscriptionListItem["pricing_plan"][],
     ),
   };
+}
+
+const PAYMENT_SELECT = `
+  id, user_id, center_id, booking_id, subscription_id, amount_cents, currency,
+  payment_provider, payment_mode, payment_method, payment_status,
+  transaction_reference, failure_reason, paid_at, created_at, updated_at,
+  center:daycare_centers(id, name, city, state),
+  booking:bookings(
+    id, status, booking_type, starts_at, ends_at,
+    child:children(first_name, age_group),
+    pricing_plan:pricing_plans(name)
+  ),
+  subscription:subscriptions(
+    id, status, current_period_start, current_period_end,
+    child:children(first_name, age_group),
+    pricing_plan:pricing_plans(name, included_hours_per_month)
+  )
+`;
+
+function normalizeParentPaymentRow(row: Record<string, unknown>): ParentPaymentListItem {
+  const rawBooking = unwrapRelation(
+    row.booking as Record<string, unknown> | Record<string, unknown>[] | null,
+  );
+  const rawSub = unwrapRelation(
+    row.subscription as Record<string, unknown> | Record<string, unknown>[] | null,
+  );
+
+  return {
+    ...(row as unknown as Omit<
+      ParentPaymentListItem,
+      "center" | "booking" | "subscription"
+    >),
+    center: unwrapRelation(
+      row.center as ParentPaymentListItem["center"] | ParentPaymentListItem["center"][],
+    ),
+    booking: rawBooking
+      ? {
+          id: String(rawBooking.id),
+          status: rawBooking.status as BookingListItem["status"],
+          booking_type: rawBooking.booking_type as BookingListItem["booking_type"],
+          starts_at: String(rawBooking.starts_at),
+          ends_at: String(rawBooking.ends_at),
+          child: unwrapRelation(
+            rawBooking.child as
+              | NonNullable<ParentPaymentListItem["booking"]>["child"]
+              | NonNullable<ParentPaymentListItem["booking"]>["child"][],
+          ),
+          pricing_plan: unwrapRelation(
+            rawBooking.pricing_plan as
+              | NonNullable<ParentPaymentListItem["booking"]>["pricing_plan"]
+              | NonNullable<ParentPaymentListItem["booking"]>["pricing_plan"][],
+          ),
+        }
+      : null,
+    subscription: rawSub
+      ? {
+          id: String(rawSub.id),
+          status: rawSub.status as SubscriptionListItem["status"],
+          current_period_start: String(rawSub.current_period_start),
+          current_period_end: String(rawSub.current_period_end),
+          child: unwrapRelation(
+            rawSub.child as
+              | NonNullable<ParentPaymentListItem["subscription"]>["child"]
+              | NonNullable<ParentPaymentListItem["subscription"]>["child"][],
+          ),
+          pricing_plan: unwrapRelation(
+            rawSub.pricing_plan as
+              | NonNullable<ParentPaymentListItem["subscription"]>["pricing_plan"]
+              | NonNullable<ParentPaymentListItem["subscription"]>["pricing_plan"][],
+          ),
+        }
+      : null,
+  };
+}
+
+async function fetchParentLatestPaymentMaps(parentId: string): Promise<{
+  byBookingId: Map<string, DemoPaymentSummary>;
+  bySubscriptionId: Map<string, DemoPaymentSummary>;
+}> {
+  const byBookingId = new Map<string, DemoPaymentSummary>();
+  const bySubscriptionId = new Map<string, DemoPaymentSummary>();
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("payments")
+    .select(
+      "id, booking_id, subscription_id, payment_status, payment_mode, transaction_reference, amount_cents, currency, paid_at, created_at",
+    )
+    .eq("user_id", parentId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (error || !data) {
+    return { byBookingId, bySubscriptionId };
+  }
+
+  for (const row of data) {
+    const summary: DemoPaymentSummary = {
+      id: String(row.id),
+      payment_status: row.payment_status,
+      payment_mode: "demo",
+      transaction_reference: String(row.transaction_reference),
+      amount_cents: Number(row.amount_cents),
+      currency: String(row.currency),
+      paid_at: row.paid_at ? String(row.paid_at) : null,
+      created_at: String(row.created_at),
+    };
+
+    if (row.booking_id) {
+      const existing = byBookingId.get(row.booking_id);
+      if (!existing || (existing.payment_status !== "successful" && summary.payment_status === "successful")) {
+        byBookingId.set(row.booking_id, summary);
+      }
+    }
+    if (row.subscription_id) {
+      const existing = bySubscriptionId.get(row.subscription_id);
+      if (!existing || (existing.payment_status !== "successful" && summary.payment_status === "successful")) {
+        bySubscriptionId.set(row.subscription_id, summary);
+      }
+    }
+  }
+
+  return { byBookingId, bySubscriptionId };
 }
 
 export async function getUnreadNotificationCount(userId: string): Promise<number> {
@@ -621,14 +746,17 @@ export async function getParentBookings(
   parentId: string,
 ): Promise<QueryResult<BookingListItem[]>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("bookings")
-    .select(BOOKING_SELECT)
-    .eq("parent_id", parentId)
-    .order("starts_at", { ascending: false })
-    .limit(100);
+  const [bookingsRes, paymentMaps] = await Promise.all([
+    supabase
+      .from("bookings")
+      .select(BOOKING_SELECT)
+      .eq("parent_id", parentId)
+      .order("starts_at", { ascending: false })
+      .limit(100),
+    fetchParentLatestPaymentMaps(parentId),
+  ]);
 
-  if (error) {
+  if (bookingsRes.error) {
     return {
       data: [],
       error: "Unable to load your bookings right now. Please try again.",
@@ -636,7 +764,13 @@ export async function getParentBookings(
   }
 
   return {
-    data: ((data ?? []) as unknown as Record<string, unknown>[]).map(normalizeBookingRow),
+    data: ((bookingsRes.data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+      const item = normalizeBookingRow(row);
+      return {
+        ...item,
+        latest_payment: paymentMaps.byBookingId.get(item.id) ?? null,
+      };
+    }),
     error: null,
   };
 }
@@ -650,7 +784,7 @@ export async function getParentBookingDetail(
   }
 
   const supabase = await createClient();
-  const [bookingRes, reviewRes] = await Promise.all([
+  const [bookingRes, reviewRes, paymentsRes] = await Promise.all([
     supabase
       .from("bookings")
       .select(BOOKING_SELECT)
@@ -663,6 +797,15 @@ export async function getParentBookingDetail(
       .eq("booking_id", bookingId)
       .eq("parent_id", parentId)
       .maybeSingle(),
+    supabase
+      .from("payments")
+      .select(
+        "id, payment_status, payment_mode, transaction_reference, amount_cents, currency, paid_at, created_at",
+      )
+      .eq("booking_id", bookingId)
+      .eq("user_id", parentId)
+      .order("created_at", { ascending: false })
+      .limit(10),
   ]);
 
   if (bookingRes.error) {
@@ -674,9 +817,35 @@ export async function getParentBookingDetail(
 
   if (!bookingRes.data) return { data: null, error: null };
 
+  const paymentRows = (!paymentsRes.error && paymentsRes.data ? paymentsRes.data : []) as Array<{
+    id: string;
+    payment_status: DemoPaymentSummary["payment_status"];
+    transaction_reference: string;
+    amount_cents: number;
+    currency: string;
+    paid_at: string | null;
+    created_at: string;
+  }>;
+  const preferredPayment =
+    paymentRows.find((p) => p.payment_status === "successful") ?? paymentRows[0] ?? null;
+
+  const booking = normalizeBookingRow(bookingRes.data as unknown as Record<string, unknown>);
+  booking.latest_payment = preferredPayment
+    ? {
+        id: preferredPayment.id,
+        payment_status: preferredPayment.payment_status,
+        payment_mode: "demo",
+        transaction_reference: preferredPayment.transaction_reference,
+        amount_cents: preferredPayment.amount_cents,
+        currency: preferredPayment.currency,
+        paid_at: preferredPayment.paid_at,
+        created_at: preferredPayment.created_at,
+      }
+    : null;
+
   return {
     data: {
-      booking: normalizeBookingRow(bookingRes.data as unknown as Record<string, unknown>),
+      booking,
       existingReviewId: reviewRes.data?.id ?? null,
     },
     error: null,
@@ -696,7 +865,7 @@ export async function getParentSubscriptionsPageData(
 > {
   const supabase = await createClient();
 
-  const [subsRes, childrenRes, plansRes] = await Promise.all([
+  const [subsRes, childrenRes, plansRes, paymentMaps] = await Promise.all([
     supabase
       .from("subscriptions")
       .select(SUBSCRIPTION_SELECT)
@@ -718,6 +887,7 @@ export async function getParentSubscriptionsPageData(
       .eq("is_active", true)
       .order("price_cents", { ascending: true })
       .limit(100),
+    fetchParentLatestPaymentMaps(parentId),
   ]);
 
   if (subsRes.error) {
@@ -740,14 +910,81 @@ export async function getParentSubscriptionsPageData(
 
   return {
     data: {
-      subscriptions: ((subsRes.data ?? []) as unknown as Record<string, unknown>[]).map(
-        normalizeSubscriptionRow,
-      ),
+      subscriptions: ((subsRes.data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+        const sub = normalizeSubscriptionRow(row);
+        return {
+          ...sub,
+          latest_payment: paymentMaps.bySubscriptionId.get(sub.id) ?? null,
+        };
+      }),
       children: (childrenRes.data ?? []) as ChildRecord[],
       monthlyPlans,
     },
     error: null,
   };
+}
+
+export async function getParentSubscriptionDetail(
+  subscriptionId: string,
+  parentId: string,
+): Promise<QueryResult<SubscriptionListItem | null>> {
+  if (!isValidUuid(subscriptionId)) {
+    return { data: null, error: null };
+  }
+  const supabase = await createClient();
+  const [subRes, paymentsRes] = await Promise.all([
+    supabase
+      .from("subscriptions")
+      .select(SUBSCRIPTION_SELECT)
+      .eq("id", subscriptionId)
+      .eq("parent_id", parentId)
+      .maybeSingle(),
+    supabase
+      .from("payments")
+      .select(
+        "id, payment_status, payment_mode, transaction_reference, amount_cents, currency, paid_at, created_at",
+      )
+      .eq("subscription_id", subscriptionId)
+      .eq("user_id", parentId)
+      .order("created_at", { ascending: false })
+      .limit(10),
+  ]);
+
+  if (subRes.error) {
+    return {
+      data: null,
+      error: "Unable to load this subscription right now. Please try again.",
+    };
+  }
+  if (!subRes.data) return { data: null, error: null };
+
+  const sub = normalizeSubscriptionRow(subRes.data as unknown as Record<string, unknown>);
+  const paymentRows = (!paymentsRes.error && paymentsRes.data ? paymentsRes.data : []) as Array<{
+    id: string;
+    payment_status: DemoPaymentSummary["payment_status"];
+    transaction_reference: string;
+    amount_cents: number;
+    currency: string;
+    paid_at: string | null;
+    created_at: string;
+  }>;
+  const preferredPayment =
+    paymentRows.find((p) => p.payment_status === "successful") ?? paymentRows[0] ?? null;
+
+  sub.latest_payment = preferredPayment
+    ? {
+        id: preferredPayment.id,
+        payment_status: preferredPayment.payment_status,
+        payment_mode: "demo",
+        transaction_reference: preferredPayment.transaction_reference,
+        amount_cents: preferredPayment.amount_cents,
+        currency: preferredPayment.currency,
+        paid_at: preferredPayment.paid_at,
+        created_at: preferredPayment.created_at,
+      }
+    : null;
+
+  return { data: sub, error: null };
 }
 
 export async function getParentNotifications(
@@ -841,4 +1078,73 @@ export async function getParentReviewsPageData(
     }));
 
   return { data: { reviews, eligibleBookings }, error: null };
+}
+
+export async function getParentPayments(
+  parentId: string,
+): Promise<QueryResult<{ payments: ParentPaymentListItem[]; schemaPending: boolean }>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("payments")
+    .select(PAYMENT_SELECT)
+    .eq("user_id", parentId)
+    .order("created_at", { ascending: false })
+    .limit(150);
+
+  if (error) {
+    const msg = error.message.toLowerCase();
+    const missingTable =
+      msg.includes("does not exist") ||
+      msg.includes("schema cache") ||
+      msg.includes("could not find the table");
+    if (missingTable) {
+      return {
+        data: { payments: [], schemaPending: true },
+        error: null,
+      };
+    }
+    return {
+      data: { payments: [], schemaPending: false },
+      error: "Unable to load demo payment history right now.",
+    };
+  }
+
+  return {
+    data: {
+      payments: ((data ?? []) as unknown as Record<string, unknown>[]).map(
+        normalizeParentPaymentRow,
+      ),
+      schemaPending: false,
+    },
+    error: null,
+  };
+}
+
+export async function getParentPaymentDetail(
+  paymentId: string,
+  parentId: string,
+): Promise<QueryResult<ParentPaymentListItem | null>> {
+  if (!isValidUuid(paymentId)) {
+    return { data: null, error: null };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("payments")
+    .select(PAYMENT_SELECT)
+    .eq("id", paymentId)
+    .eq("user_id", parentId)
+    .maybeSingle();
+
+  if (error) {
+    return {
+      data: null,
+      error: "Unable to load this demo payment receipt right now.",
+    };
+  }
+  if (!data) return { data: null, error: null };
+
+  return {
+    data: normalizeParentPaymentRow(data as unknown as Record<string, unknown>),
+    error: null,
+  };
 }

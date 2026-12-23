@@ -7,11 +7,25 @@ import type {
   BookingType,
   CaregiverRecord,
   DaycareCenterSummary,
+  DemoPaymentStatus,
   NotificationRecord,
   Phase1PaymentStatus,
   PricingPlanRecord,
   SubscriptionStatus,
 } from "@/types/parent";
+
+export interface ProviderPaymentSummary {
+  id: string;
+  booking_id: string | null;
+  subscription_id: string | null;
+  payment_status: DemoPaymentStatus;
+  payment_mode: "demo";
+  transaction_reference: string;
+  amount_cents: number;
+  currency: string;
+  paid_at: string | null;
+  created_at: string;
+}
 
 export type DocumentType =
   | "government_id"
@@ -109,6 +123,7 @@ export interface ProviderBookingRow {
     name: string;
     billing_unit: BillingUnit;
   } | null;
+  latest_payment?: ProviderPaymentSummary | null;
 }
 
 export interface ParentContactResult {
@@ -151,6 +166,7 @@ export interface ProviderSubscriptionRow {
     name: string;
     included_hours_per_month: number | null;
   } | null;
+  latest_payment?: ProviderPaymentSummary | null;
 }
 
 export interface ProviderReviewRow {

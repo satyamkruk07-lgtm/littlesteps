@@ -22,6 +22,64 @@ export type SubscriptionStatus =
 
 export type Phase1PaymentStatus = "unpaid_phase1" | "offline_settled";
 
+export type DemoPaymentStatus = "pending" | "successful" | "failed" | "cancelled";
+
+export interface DemoPaymentSummary {
+  id: string;
+  payment_status: DemoPaymentStatus;
+  payment_mode: "demo";
+  transaction_reference: string;
+  amount_cents: number;
+  currency: string;
+  paid_at: string | null;
+  created_at: string;
+}
+
+export interface DemoPaymentRecord {
+  id: string;
+  user_id: string;
+  center_id: string;
+  booking_id: string | null;
+  subscription_id: string | null;
+  amount_cents: number;
+  currency: string;
+  payment_provider: "demo";
+  payment_mode: "demo";
+  payment_method: "Demo Payment";
+  payment_status: DemoPaymentStatus;
+  transaction_reference: string;
+  failure_reason: string | null;
+  paid_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ParentPaymentListItem extends DemoPaymentRecord {
+  center: {
+    id: string;
+    name: string;
+    city: string;
+    state: string;
+  } | null;
+  booking: {
+    id: string;
+    status: BookingStatus;
+    booking_type: BookingType;
+    starts_at: string;
+    ends_at: string;
+    child: { first_name: string; age_group: AgeGroup } | null;
+    pricing_plan: { name: string } | null;
+  } | null;
+  subscription: {
+    id: string;
+    status: SubscriptionStatus;
+    current_period_start: string;
+    current_period_end: string;
+    child: { first_name: string; age_group: AgeGroup } | null;
+    pricing_plan: { name: string; included_hours_per_month: number | null } | null;
+  } | null;
+}
+
 export type NotificationType =
   | "booking_requested"
   | "booking_accepted"
@@ -185,6 +243,7 @@ export interface BookingListItem {
     name: string;
     billing_unit: BillingUnit;
   } | null;
+  latest_payment?: DemoPaymentSummary | null;
 }
 
 export interface SubscriptionListItem {
@@ -221,6 +280,7 @@ export interface SubscriptionListItem {
     name: string;
     included_hours_per_month: number | null;
   } | null;
+  latest_payment?: DemoPaymentSummary | null;
 }
 
 export interface NotificationRecord {

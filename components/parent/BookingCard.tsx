@@ -10,7 +10,10 @@ import {
   CalendarIcon,
   ClockIcon,
 } from "@/components/parent/ParentIcons";
-import { BookingStatusBadge } from "@/components/parent/StatusBadge";
+import {
+  BookingStatusBadge,
+  DemoPaymentStatusBadge,
+} from "@/components/parent/StatusBadge";
 import type { BookingListItem } from "@/types/parent";
 
 export interface BookingCardProps {
@@ -23,6 +26,13 @@ export function BookingCard({ booking }: BookingCardProps) {
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <BookingStatusBadge status={booking.status} />
+          {booking.latest_payment ? (
+            <DemoPaymentStatusBadge status={booking.latest_payment.payment_status} />
+          ) : booking.booking_type === "monthly" ? (
+            <span className="rounded-full bg-lavender-soft px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#4E3B87]">
+              Monthly Plan
+            </span>
+          ) : null}
           <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[10px] font-semibold text-foreground-muted uppercase">
             {booking.booking_type}
           </span>
@@ -75,6 +85,24 @@ export function BookingCard({ booking }: BookingCardProps) {
           Details
           <ArrowRightIcon className="h-3.5 w-3.5" />
         </Link>
+        {booking.booking_type !== "monthly" &&
+        booking.total_price_cents > 0 &&
+        (booking.status === "requested" || booking.status === "accepted") &&
+        booking.latest_payment?.payment_status !== "successful" ? (
+          <Link
+            href={`/parent/payments/checkout?bookingId=${booking.id}`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background transition hover:bg-foreground/90"
+          >
+            Demo Pay
+          </Link>
+        ) : booking.latest_payment?.payment_status === "successful" ? (
+          <Link
+            href={`/parent/payments/receipt/${booking.latest_payment.id}`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#9CD5BE] bg-mint-soft/75 px-3.5 py-1.5 text-xs font-semibold text-[#1E543E] transition hover:bg-mint-soft"
+          >
+            Demo Receipt
+          </Link>
+        ) : null}
       </div>
     </article>
   );

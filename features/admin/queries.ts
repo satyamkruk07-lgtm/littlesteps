@@ -11,6 +11,9 @@ import type {
   AdminNotificationRow,
   AdminNotificationTargetUser,
   AdminOverviewData,
+  AdminPaymentFilterStatus,
+  AdminPaymentRow,
+  AdminPaymentsPageData,
   AdminPricingPlanRow,
   AdminProviderDetailData,
   AdminProviderListRow,
@@ -1174,5 +1177,220 @@ export async function getAdminReportsData(): Promise<QueryResult<AdminReportsDat
       parentsRes.error ?? providersRes.error ?? bookingsRes.error
         ? "Some report metrics could not be loaded right now."
         : null,
+  };
+}
+
+const ADMIN_PAYMENT_SELECT = `
+  id, user_id, center_id, booking_id, subscription_id, amount_cents, currency,
+  payment_provider, payment_mode, payment_method, payment_status,
+  transaction_reference, failure_reason, paid_at, created_at, updated_at,
+  user:profiles(id, full_name),
+  center:daycare_centers(id, name, city, state),
+  booking:bookings(
+    id, status, booking_type, starts_at, ends_at,
+    child:children(first_name)
+  ),
+  subscription:subscriptions(
+    id, status, current_period_start, current_period_end,
+    child:children(first_name),
+    pricing_plan:pricing_plans(name)
+  )
+`;
+
+function normalizeAdminPaymentRow(row: Record<string, unknown>): AdminPaymentRow {
+  const rawBooking = unwrap(row.booking as Record<string, unknown> | Record<string, unknown>[] | null);
+  const rawSub = unwrap(row.subscription as Record<string, unknown> | Record<string, unknown>[] | null);
+
+  return {
+    ...(row as unknown as Omit<
+      AdminPaymentRow,
+      "user" | "center" | "booking" | "subscription"
+    >),
+    user: unwrap(row.user as AdminPaymentRow["user"] | AdminPaymentRow["user"][]),
+    center: unwrap(row.center as AdminPaymentRow["center"] | AdminPaymentRow["center"][]),
+    booking: rawBooking
+      ? {
+          id: String(rawBooking.id),
+          status: rawBooking.status as BookingStatus,
+          booking_type: rawBooking.booking_type as AdminPaymentRow["booking"] extends infer B
+            ? B extends { booking_type: infer T }
+              ? T
+              : never
+            : never,
+          starts_at: String(rawBooking.starts_at),
+          ends_at: String(rawBooking.ends_at),
+          child: unwrap(
+            rawBooking.child as
+              | NonNullable<AdminPaymentRow["booking"]>["child"]
+              | NonNullable<AdminPaymentRow["booking"]>["child"][],
+          ),
+        }
+      : null,
+    subscription: rawSub
+      ? {
+          id: String(rawSub.id),
+          status: rawSub.status as SubscriptionStatus,
+          current_period_start: String(rawSub.current_period_start),
+          current_period_end: String(rawSub.current_period_end),
+          child: unwrap(
+            rawSub.child as
+              | NonNullable<AdminPaymentRow["subscription"]>["child"]
+              | NonNullable<AdminPaymentRow["subscription"]>["child"][],
+          ),
+          pricing_plan: unwrap(
+            rawSub.pricing_plan as
+              | NonNullable<AdminPaymentRow["subscription"]>["pricing_plan"]
+              | NonNullable<AdminPaymentRow["subscription"]>["pricing_plan"][],
+          ),
+        }
+      : null,
+  };
+}
+
+export async function getAdminPaymentsPageData(filters?: {
+  status?: AdminPaymentFilterStatus;
+  kind?: "all" | "booking" | "subscription";
+  q?: string;
+}): Promise<QueryResult<AdminPaymentsPageData>> {
+  await io();
+  const supabase = await createClient();
+
+  const [listRes, summaryRes] = await Promise.all([
+    supabase
+      .from("payments")
+      .select(ADMIN_PAYMENT_SELECT)
+      .order("created_at", { ascending: false })
+      .limit(300),
+    supabase
+      .from("payments")
+      .select("payment_status, amount_cents, currency, booking_id, subscription_id")
+      .limit(5000),
+  ]);
+
+  const emptyCounts: AdminPaymentsPageData["counts"] = {
+    total: 0,
+    successful: 0,
+    failed: 0,
+    cancelled: 0,
+    bookingCount: 0,
+    subscriptionCount: 0,
+    simulatedTotalsByCurrency: [],
+  };
+
+  if (listRes.error || summaryRes.error) {
+    const errMsg = (listRes.error?.message ?? summaryRes.error?.message ?? "").toLowerCase();
+    const missingTable =
+      errMsg.includes("does not exist") ||
+      errMsg.includes("schema cache") ||
+      errMsg.includes("could not find the table");
+
+    if (missingTable) {
+      return {
+        data: { payments: [], schemaPending: true, counts: emptyCounts },
+        error: null,
+      };
+    }
+
+    return {
+      data: { payments: [], schemaPending: false, counts: emptyCounts },
+      error: "Unable to load demo payments right now.",
+    };
+  }
+
+  const currencyMap = new Map<string, number>();
+  for (const row of summaryRes.data ?? []) {
+    emptyCounts.total += 1;
+    if (row.payment_status === "successful") {
+      emptyCounts.successful += 1;
+      const cur = String(row.currency || "USD");
+      currencyMap.set(cur, (currencyMap.get(cur) ?? 0) + Number(row.amount_cents || 0));
+    } else if (row.payment_status === "failed") {
+      emptyCounts.failed += 1;
+    } else if (row.payment_status === "cancelled") {
+      emptyCounts.cancelled += 1;
+    }
+    if (row.booking_id) emptyCounts.bookingCount += 1;
+    if (row.subscription_id) emptyCounts.subscriptionCount += 1;
+  }
+
+  emptyCounts.simulatedTotalsByCurrency = Array.from(currencyMap.entries()).map(
+    ([currency, totalCents]) => ({ currency, totalCents }),
+  );
+
+  let payments = ((listRes.data ?? []) as unknown as Record<string, unknown>[]).map(
+    normalizeAdminPaymentRow,
+  );
+
+  if (filters?.status) {
+    payments = payments.filter((p) => p.payment_status === filters.status);
+  }
+  if (filters?.kind === "booking") {
+    payments = payments.filter((p) => Boolean(p.booking_id));
+  } else if (filters?.kind === "subscription") {
+    payments = payments.filter((p) => Boolean(p.subscription_id));
+  }
+
+  const q = filters?.q?.trim().toLowerCase() ?? "";
+  if (q) {
+    payments = payments.filter(
+      (p) =>
+        p.transaction_reference.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q) ||
+        (p.booking_id?.toLowerCase().includes(q) ?? false) ||
+        (p.subscription_id?.toLowerCase().includes(q) ?? false) ||
+        (p.user?.full_name.toLowerCase().includes(q) ?? false) ||
+        (p.center?.name.toLowerCase().includes(q) ?? false) ||
+        (p.booking?.child?.first_name.toLowerCase().includes(q) ?? false) ||
+        (p.subscription?.child?.first_name.toLowerCase().includes(q) ?? false),
+    );
+  }
+
+  return {
+    data: {
+      payments,
+      schemaPending: false,
+      counts: emptyCounts,
+    },
+    error: null,
+  };
+}
+
+export async function getAdminPaymentsForBooking(
+  bookingId: string,
+): Promise<AdminPaymentRow[]> {
+  if (!isValidUuid(bookingId)) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("payments")
+    .select(ADMIN_PAYMENT_SELECT)
+    .eq("booking_id", bookingId)
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (error || !data) return [];
+  return (data as unknown as Record<string, unknown>[]).map(normalizeAdminPaymentRow);
+}
+
+export async function getAdminPaymentDetail(
+  paymentId: string,
+): Promise<QueryResult<AdminPaymentRow | null>> {
+  await io();
+  if (!isValidUuid(paymentId)) return { data: null, error: null };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("payments")
+    .select(ADMIN_PAYMENT_SELECT)
+    .eq("id", paymentId)
+    .maybeSingle();
+
+  if (error) {
+    return { data: null, error: "Unable to load demo payment details." };
+  }
+  if (!data) return { data: null, error: null };
+
+  return {
+    data: normalizeAdminPaymentRow(data as unknown as Record<string, unknown>),
+    error: null,
   };
 }

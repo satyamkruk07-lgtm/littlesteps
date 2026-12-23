@@ -3,6 +3,7 @@ import type {
   BillingUnit,
   BookingStatus,
   BookingType,
+  DemoPaymentStatus,
   NotificationType,
   Phase1PaymentStatus,
   SubscriptionStatus,
@@ -105,8 +106,37 @@ export const SUBSCRIPTION_STATUS_META: Record<
 };
 
 export const PAYMENT_STATUS_LABELS: Record<Phase1PaymentStatus, string> = {
-  unpaid_phase1: "Offline payment pending (Phase 1)",
+  unpaid_phase1: "Offline / pending demo payment",
   offline_settled: "Settled offline with center",
+};
+
+export const DEMO_PAYMENT_NOTICE = "DEMO PAYMENT — NO REAL MONEY WILL BE CHARGED.";
+export const DEMO_RECEIPT_NOTICE = "DEMO RECEIPT — NOT A REAL PAYMENT RECEIPT.";
+
+export const DEMO_PAYMENT_STATUS_META: Record<
+  DemoPaymentStatus,
+  { label: string; badgeClass: string; dotClass: string }
+> = {
+  pending: {
+    label: "Demo Pending",
+    badgeClass: "border-[#EAD389] bg-sun-soft/90 text-[#6F5512]",
+    dotClass: "bg-[#C79624]",
+  },
+  successful: {
+    label: "Demo Paid",
+    badgeClass: "border-[#9CD5BE] bg-mint-soft/90 text-[#1E543E]",
+    dotClass: "bg-mint-accent",
+  },
+  failed: {
+    label: "Demo Failed",
+    badgeClass: "border-[#E8B2A7] bg-[#FFF0EC] text-[#8A2C1D]",
+    dotClass: "bg-[#C94B38]",
+  },
+  cancelled: {
+    label: "Demo Cancelled",
+    badgeClass: "border-foreground/12 bg-surface-muted text-foreground-muted",
+    dotClass: "bg-foreground-muted",
+  },
 };
 
 export const BILLING_UNIT_LABELS: Record<BillingUnit | BookingType, string> = {

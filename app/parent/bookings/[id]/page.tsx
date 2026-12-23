@@ -10,11 +10,16 @@ import {
   ClockIcon,
   MapPinIcon,
 } from "@/components/parent/ParentIcons";
-import { AgeGroupBadge, BookingStatusBadge } from "@/components/parent/StatusBadge";
+import {
+  AgeGroupBadge,
+  BookingStatusBadge,
+  DemoPaymentStatusBadge,
+} from "@/components/parent/StatusBadge";
 import { BookingStatusTimeline } from "@/components/bookings/BookingStatusTimeline";
 import { BookingDetailActions } from "@/features/parent/components/BookingDetailActions";
 import { requireRole } from "@/lib/auth/require-role";
 import {
+  DEMO_PAYMENT_NOTICE,
   formatCurrency,
   formatDate,
   formatShortDate,
@@ -54,6 +59,12 @@ async function BookingDetailContent({
   }
 
   const { booking, existingReviewId } = res.data;
+  const demoPayment = booking.latest_payment ?? null;
+  const canPayDemo =
+    booking.booking_type !== "monthly" &&
+    booking.total_price_cents > 0 &&
+    (booking.status === "requested" || booking.status === "accepted") &&
+    demoPayment?.payment_status !== "successful";
 
   return (
     <div className="space-y-6">
@@ -187,6 +198,69 @@ async function BookingDetailContent({
         </section>
 
         <aside className="space-y-4 lg:col-span-4">
+          <div className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-foreground">Demo Payment</h2>
+              {demoPayment ? (
+                <DemoPaymentStatusBadge status={demoPayment.payment_status} />
+              ) : booking.booking_type === "monthly" ? (
+                <span className="rounded-full bg-lavender-soft px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#4E3B87]">
+                  Monthly Plan
+                </span>
+              ) : null}
+            </div>
+
+            {booking.booking_type === "monthly" ? (
+              <p className="text-xs leading-relaxed text-foreground-muted">
+                This care session is covered by your monthly subscription plan ($0 additional
+                checkout charge).
+              </p>
+            ) : demoPayment?.payment_status === "successful" ? (
+              <div className="space-y-3 text-xs">
+                <div className="rounded-2xl border border-[#9CD5BE] bg-mint-soft/55 p-3.5 space-y-1 text-[#1E543E]">
+                  <p className="font-mono text-[10px] font-bold uppercase">
+                    DEMO · {demoPayment.transaction_reference}
+                  </p>
+                  <p className="font-semibold">
+                    Simulated payment of{" "}
+                    {formatCurrency(demoPayment.amount_cents, demoPayment.currency)} recorded.
+                  </p>
+                </div>
+                <Link
+                  href={`/parent/payments/receipt/${demoPayment.id}`}
+                  className="inline-flex w-full items-center justify-center rounded-full bg-foreground px-4 py-2.5 text-xs font-semibold text-background transition hover:bg-foreground/90"
+                >
+                  View Demo Receipt
+                </Link>
+              </div>
+            ) : canPayDemo ? (
+              <div className="space-y-3 text-xs">
+                <p className="rounded-xl border border-[#EAD389] bg-sun-soft/70 px-3 py-2 font-mono text-[10px] font-bold text-[#6F5512]">
+                  {DEMO_PAYMENT_NOTICE}
+                </p>
+                <p className="text-foreground-muted leading-relaxed">
+                  Complete simulated checkout for{" "}
+                  <strong className="text-foreground">
+                    {formatCurrency(booking.total_price_cents, booking.currency)}
+                  </strong>
+                  . Successful demo payment keeps your booking status independent until reviewed by
+                  the centre.
+                </p>
+                <Link
+                  href={`/parent/payments/checkout?bookingId=${booking.id}`}
+                  className="inline-flex w-full items-center justify-center rounded-full bg-foreground px-4 py-2.5 text-xs font-semibold text-background transition hover:bg-foreground/90"
+                >
+                  Proceed to Demo Checkout
+                </Link>
+              </div>
+            ) : (
+              <p className="text-xs leading-relaxed text-foreground-muted">
+                Demo checkout is unavailable while this booking is in status{" "}
+                <strong className="text-foreground">{booking.status}</strong>.
+              </p>
+            )}
+          </div>
+
           <div className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 space-y-4">
             <h2 className="text-base font-bold text-foreground">Actions & Privacy</h2>
             <BookingDetailActions

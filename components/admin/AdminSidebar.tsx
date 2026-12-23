@@ -39,6 +39,7 @@ export interface AdminNavItem {
     | "caregivers"
     | "bookings"
     | "subscriptions"
+    | "payments"
     | "pricing"
     | "reviews"
     | "notifications"
@@ -71,6 +72,7 @@ export const ADMIN_NAV_GROUPS: Array<{ title: string; items: AdminNavItem[] }> =
     items: [
       { href: "/admin/bookings", label: "Bookings", icon: "bookings", matchPrefix: true },
       { href: "/admin/subscriptions", label: "Subscriptions", icon: "subscriptions", matchPrefix: true },
+      { href: "/admin/payments", label: "Demo Payments", icon: "payments", matchPrefix: true },
       { href: "/admin/pricing", label: "Pricing Plans", icon: "pricing", matchPrefix: true },
       { href: "/admin/reviews", label: "Reviews", icon: "reviews", matchPrefix: true, badgeKey: "pendingReviews" },
       { href: "/admin/notifications", label: "Notifications", icon: "notifications", matchPrefix: true },
@@ -108,6 +110,8 @@ export function renderAdminNavIcon(
       return <CalendarIcon className={className} />;
     case "subscriptions":
       return <RepeatIcon className={className} />;
+    case "payments":
+      return <DollarIcon className={className} />;
     case "pricing":
       return <DollarIcon className={className} />;
     case "reviews":

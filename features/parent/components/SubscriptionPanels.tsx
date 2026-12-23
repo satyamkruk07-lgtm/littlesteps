@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useActionState, useId, useMemo, useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/parent/ConfirmDialog";
-import { SubscriptionStatusBadge } from "@/components/parent/StatusBadge";
+import {
+  DemoPaymentStatusBadge,
+  SubscriptionStatusBadge,
+} from "@/components/parent/StatusBadge";
 import {
   cancelSubscriptionAction,
   createSubscriptionAction,
@@ -102,17 +105,26 @@ export function SubscriptionRequestForm({
       <div>
         <h2 className="text-base font-bold text-foreground">Request Monthly Care</h2>
         <p className="mt-1 text-xs text-foreground-muted">
-          Phase 1 requests start as Pending Approval with offline payment settlement handled
-          directly by the provider or admin.
+          Requests start as Pending Approval. After submitting, you can complete{" "}
+          <strong className="text-foreground">Demo Checkout</strong> (no real money charged).
+          Automatic recurring billing is disabled in Demo Mode.
         </p>
       </div>
 
       {state.status === "success" && state.message ? (
         <div
           role="status"
-          className="rounded-2xl border border-[#9CD5BE] bg-mint-soft/75 px-4 py-3 text-xs font-medium text-[#1E543E]"
+          className="rounded-2xl border border-[#9CD5BE] bg-mint-soft/75 px-4 py-3 text-xs font-medium text-[#1E543E] space-y-2"
         >
-          {state.message}
+          <p>{state.message}</p>
+          {state.createdId ? (
+            <Link
+              href={`/parent/payments/checkout?subscriptionId=${state.createdId}`}
+              className="inline-flex items-center rounded-full bg-foreground px-3.5 py-1.5 text-[11px] font-bold text-background hover:bg-foreground/90"
+            >
+              Proceed to Demo Checkout →
+            </Link>
+          ) : null}
         </div>
       ) : null}
 
@@ -252,6 +264,9 @@ export function SubscriptionsList({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <SubscriptionStatusBadge status={sub.status} />
+                  {sub.latest_payment ? (
+                    <DemoPaymentStatusBadge status={sub.latest_payment.payment_status} />
+                  ) : null}
                   <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[10px] font-medium text-foreground-muted">
                     {PAYMENT_STATUS_LABELS[sub.payment_status]}
                   </span>
@@ -285,7 +300,22 @@ export function SubscriptionsList({
                 – <strong className="text-foreground">{formatDate(sub.current_period_end)}</strong>
               </span>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {sub.latest_payment?.payment_status === "successful" ? (
+                  <Link
+                    href={`/parent/payments/receipt/${sub.latest_payment.id}`}
+                    className="rounded-full border border-[#9CD5BE] bg-mint-soft/75 px-3.5 py-1.5 font-semibold text-[#1E543E] transition hover:bg-mint-soft"
+                  >
+                    Demo Receipt
+                  </Link>
+                ) : sub.status === "pending" || sub.status === "active" ? (
+                  <Link
+                    href={`/parent/payments/checkout?subscriptionId=${sub.id}`}
+                    className="rounded-full bg-foreground px-3.5 py-1.5 font-semibold text-background transition hover:bg-foreground/90"
+                  >
+                    Pay Now — Demo
+                  </Link>
+                ) : null}
                 {sub.center ? (
                   <Link
                     href={`/parent/daycare/${sub.center.id}`}

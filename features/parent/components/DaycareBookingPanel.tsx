@@ -345,16 +345,24 @@ export function DaycareBookingPanel({
           {bookingState.status === "success" && bookingState.message ? (
             <div
               role="status"
-              className="rounded-2xl border border-[#9CD5BE] bg-mint-soft/75 px-4 py-3 text-xs font-medium text-[#1E543E]"
+              className="rounded-2xl border border-[#9CD5BE] bg-mint-soft/75 px-4 py-3 text-xs font-medium text-[#1E543E] space-y-2"
             >
               <p>{bookingState.message}</p>
               {bookingState.createdId ? (
-                <Link
-                  href={`/parent/bookings/${bookingState.createdId}`}
-                  className="mt-2 inline-block font-bold underline underline-offset-2"
-                >
-                  Track booking request →
-                </Link>
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <Link
+                    href={`/parent/payments/checkout?bookingId=${bookingState.createdId}`}
+                    className="inline-flex items-center rounded-full bg-foreground px-3.5 py-1.5 text-[11px] font-bold text-background hover:bg-foreground/90"
+                  >
+                    Pay Now — Demo →
+                  </Link>
+                  <Link
+                    href={`/parent/bookings/${bookingState.createdId}`}
+                    className="inline-flex items-center font-bold underline underline-offset-2"
+                  >
+                    Track booking request →
+                  </Link>
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -944,15 +952,25 @@ export function DaycareBookingPanel({
               {subState.status === "success" && subState.message ? (
                 <div
                   role="status"
-                  className="rounded-2xl border border-[#9CD5BE] bg-mint-soft/75 px-4 py-3 text-xs font-medium text-[#1E543E]"
+                  className="rounded-2xl border border-[#9CD5BE] bg-mint-soft/75 px-4 py-3 text-xs font-medium text-[#1E543E] space-y-2"
                 >
                   <p>{subState.message}</p>
-                  <Link
-                    href="/parent/subscriptions"
-                    className="mt-2 inline-block font-bold underline underline-offset-2"
-                  >
-                    View subscriptions →
-                  </Link>
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    {subState.createdId ? (
+                      <Link
+                        href={`/parent/payments/checkout?subscriptionId=${subState.createdId}`}
+                        className="inline-flex items-center rounded-full bg-foreground px-3.5 py-1.5 text-[11px] font-bold text-background hover:bg-foreground/90"
+                      >
+                        Pay Now — Demo →
+                      </Link>
+                    ) : null}
+                    <Link
+                      href="/parent/subscriptions"
+                      className="inline-flex items-center font-bold underline underline-offset-2"
+                    >
+                      View subscriptions →
+                    </Link>
+                  </div>
                 </div>
               ) : null}
 

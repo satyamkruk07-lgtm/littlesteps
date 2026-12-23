@@ -6,6 +6,8 @@ import type {
   BookingType,
   ChildRecord,
   DaycareCenterSummary,
+  DemoPaymentRecord,
+  DemoPaymentStatus,
   NotificationRecord,
   NotificationType,
   Phase1PaymentStatus,
@@ -243,3 +245,40 @@ export interface AdminNotificationTargetUser {
 }
 
 export type AdminNotificationPayloadType = NotificationType;
+
+export interface AdminPaymentRow extends DemoPaymentRecord {
+  user: { id: string; full_name: string } | null;
+  center: { id: string; name: string; city: string; state: string } | null;
+  booking: {
+    id: string;
+    status: BookingStatus;
+    booking_type: BookingType;
+    starts_at: string;
+    ends_at: string;
+    child: { first_name: string } | null;
+  } | null;
+  subscription: {
+    id: string;
+    status: SubscriptionStatus;
+    current_period_start: string;
+    current_period_end: string;
+    child: { first_name: string } | null;
+    pricing_plan: { name: string } | null;
+  } | null;
+}
+
+export interface AdminPaymentsPageData {
+  payments: AdminPaymentRow[];
+  schemaPending: boolean;
+  counts: {
+    total: number;
+    successful: number;
+    failed: number;
+    cancelled: number;
+    bookingCount: number;
+    subscriptionCount: number;
+    simulatedTotalsByCurrency: Array<{ currency: string; totalCents: number }>;
+  };
+}
+
+export type AdminPaymentFilterStatus = "" | DemoPaymentStatus;

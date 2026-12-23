@@ -12,6 +12,7 @@ import {
   validateReviewInput,
 } from "@/lib/parent/validation";
 import type { FieldErrors } from "@/lib/auth/validation";
+import type { DemoPaymentRecord } from "@/types/parent";
 
 export interface ParentProfileActionState {
   status: "idle" | "saved" | "error";
@@ -796,5 +797,139 @@ export async function requestPasswordResetFromSettingsAction(): Promise<SimpleAc
   return {
     status: "success",
     message: `A password reset link has been sent to ${auth.context.email}.`,
+  };
+}
+
+export interface DemoCheckoutActionResult {
+  status: "idle" | "success" | "error";
+  message?: string;
+  payment?: DemoPaymentRecord;
+}
+
+export async function processDemoPaymentAction(input: {
+  bookingId?: string | null;
+  subscriptionId?: string | null;
+  outcome: "successful" | "failed" | "cancelled";
+  idempotencyKey?: string | null;
+}): Promise<DemoCheckoutActionResult> {
+  const auth = await assertActionRole(["parent"]);
+  if (!auth.ok) {
+    return { status: "error", message: auth.error };
+  }
+
+  const bookingId = input.bookingId?.trim() || null;
+  const subscriptionId = input.subscriptionId?.trim() || null;
+
+  if ((bookingId && subscriptionId) || (!bookingId && !subscriptionId)) {
+    return {
+      status: "error",
+      message: "Select either a valid booking or a valid monthly subscription.",
+    };
+  }
+
+  if (bookingId && !isValidUuid(bookingId)) {
+    return { status: "error", message: "Invalid booking reference." };
+  }
+  if (subscriptionId && !isValidUuid(subscriptionId)) {
+    return { status: "error", message: "Invalid subscription reference." };
+  }
+
+  if (
+    input.outcome !== "successful" &&
+    input.outcome !== "failed" &&
+    input.outcome !== "cancelled"
+  ) {
+    return { status: "error", message: "Invalid simulated payment outcome." };
+  }
+
+  const cleanIdem = input.idempotencyKey?.trim() || "";
+  if (cleanIdem.length < 8 || cleanIdem.length > 100) {
+    return {
+      status: "error",
+      message: "Missing or invalid checkout attempt key. Please refresh and try again.",
+    };
+  }
+
+  // Never send amount or currency from client — process_demo_payment derives them server-side.
+  const { data, error } = await auth.supabase.rpc("process_demo_payment", {
+    p_booking_id: bookingId,
+    p_subscription_id: subscriptionId,
+    p_simulated_outcome: input.outcome,
+    p_idempotency_key: cleanIdem,
+  });
+
+  if (error) {
+    const msg = error.message.toLowerCase();
+    if (
+      msg.includes("could not find the function") ||
+      msg.includes("does not exist") ||
+      msg.includes("schema cache")
+    ) {
+      return {
+        status: "error",
+        message:
+          "Demo payments database migration (20261221100000_demo_payments.sql) is staged under supabase/proposed/ and must be approved/applied before persisting transactions.",
+      };
+    }
+    if (msg.includes("different booking or subscription")) {
+      return {
+        status: "error",
+        message:
+          "This checkout attempt key belongs to another booking or subscription. Please refresh to start a new attempt.",
+      };
+    }
+    if (msg.includes("already exists")) {
+      return {
+        status: "error",
+        message: "A successful demo payment has already been recorded for this item.",
+      };
+    }
+    if (msg.includes("covered by a monthly plan")) {
+      return {
+        status: "error",
+        message: "This booking is already covered by your active monthly subscription.",
+      };
+    }
+    if (msg.includes("only available for")) {
+      return {
+        status: "error",
+        message: "Demo checkout is only available while the booking or subscription is active or pending review.",
+      };
+    }
+    return {
+      status: "error",
+      message: mapDbError(
+        error.message,
+        "Unable to process demo payment right now. Please try again.",
+      ),
+    };
+  }
+
+  const payment = data as DemoPaymentRecord;
+
+  revalidatePath("/parent", "layout");
+  revalidatePath("/parent/payments");
+  revalidatePath("/parent/bookings");
+  if (bookingId) revalidatePath(`/parent/bookings/${bookingId}`);
+  revalidatePath("/parent/subscriptions");
+  revalidatePath("/provider", "layout");
+  revalidatePath("/provider/bookings");
+  if (bookingId) revalidatePath(`/provider/bookings/${bookingId}`);
+  revalidatePath("/provider/subscriptions");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/bookings");
+  if (bookingId) revalidatePath(`/admin/bookings/${bookingId}`);
+  revalidatePath("/admin/subscriptions");
+
+  return {
+    status: "success",
+    payment,
+    message:
+      payment.payment_status === "successful"
+        ? "Demo payment completed! No real money was charged."
+        : payment.payment_status === "failed"
+          ? "Simulated demo payment failed (for evaluation testing). You can retry anytime."
+          : "Demo checkout was cancelled (for evaluation testing).",
   };
 }

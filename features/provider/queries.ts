@@ -13,6 +13,7 @@ import type {
   ProviderCaregiverRow,
   ProviderDocumentRecord,
   ProviderOverviewData,
+  ProviderPaymentSummary,
   ProviderPricingPlanRow,
   ProviderReviewRow,
   ProviderSubscriptionRow,
@@ -82,6 +83,60 @@ function normalizeSubscription(row: Record<string, unknown>): ProviderSubscripti
         | ProviderSubscriptionRow["pricing_plan"][],
     ),
   };
+}
+
+async function fetchProviderLatestPayments(centerIds: string[]): Promise<{
+  byBookingId: Map<string, ProviderPaymentSummary>;
+  bySubscriptionId: Map<string, ProviderPaymentSummary>;
+}> {
+  const byBookingId = new Map<string, ProviderPaymentSummary>();
+  const bySubscriptionId = new Map<string, ProviderPaymentSummary>();
+  if (centerIds.length === 0) return { byBookingId, bySubscriptionId };
+
+  const supabase = await createClient();
+  // Read strictly via the scoped get_provider_payment_summaries RPC (excludes user_id,
+  // idempotency_key, failure_reason, and enforces owns_center(center_id)).
+  const { data, error } = await supabase.rpc("get_provider_payment_summaries", {
+    p_center_ids: centerIds,
+  });
+
+  if (error || !data) return { byBookingId, bySubscriptionId };
+
+  for (const row of data as Array<Record<string, unknown>>) {
+    const summary: ProviderPaymentSummary = {
+      id: String(row.id),
+      booking_id: row.booking_id ? String(row.booking_id) : null,
+      subscription_id: row.subscription_id ? String(row.subscription_id) : null,
+      payment_status: row.payment_status as ProviderPaymentSummary["payment_status"],
+      payment_mode: "demo",
+      transaction_reference: String(row.transaction_reference),
+      amount_cents: Number(row.amount_cents),
+      currency: String(row.currency),
+      paid_at: row.paid_at ? String(row.paid_at) : null,
+      created_at: String(row.created_at),
+    };
+
+    if (summary.booking_id) {
+      const existing = byBookingId.get(summary.booking_id);
+      if (
+        !existing ||
+        (existing.payment_status !== "successful" && summary.payment_status === "successful")
+      ) {
+        byBookingId.set(summary.booking_id, summary);
+      }
+    }
+    if (summary.subscription_id) {
+      const existing = bySubscriptionId.get(summary.subscription_id);
+      if (
+        !existing ||
+        (existing.payment_status !== "successful" && summary.payment_status === "successful")
+      ) {
+        bySubscriptionId.set(summary.subscription_id, summary);
+      }
+    }
+  }
+
+  return { byBookingId, bySubscriptionId };
 }
 
 export async function getOwnProviderProfile(
@@ -595,14 +650,17 @@ export async function getProviderBookings(
     return { data: [], error: null };
   }
 
-  const { data, error } = await supabase
-    .from("bookings")
-    .select(BOOKING_SELECT)
-    .in("center_id", centerIds)
-    .order("created_at", { ascending: false })
-    .limit(150);
+  const [bookingsRes, paymentMaps] = await Promise.all([
+    supabase
+      .from("bookings")
+      .select(BOOKING_SELECT)
+      .in("center_id", centerIds)
+      .order("created_at", { ascending: false })
+      .limit(150),
+    fetchProviderLatestPayments(centerIds),
+  ]);
 
-  if (error) {
+  if (bookingsRes.error) {
     return {
       data: [],
       error: "Unable to load booking requests right now.",
@@ -610,7 +668,13 @@ export async function getProviderBookings(
   }
 
   return {
-    data: ((data ?? []) as unknown as Record<string, unknown>[]).map(normalizeBooking),
+    data: ((bookingsRes.data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+      const booking = normalizeBooking(row);
+      return {
+        ...booking,
+        latest_payment: paymentMaps.byBookingId.get(booking.id) ?? null,
+      };
+    }),
     error: null,
   };
 }
@@ -630,20 +694,26 @@ export async function getProviderBookingDetail(
   const centerIds = (centersData ?? []).map((c) => c.id);
   if (centerIds.length === 0) return { data: null, error: null };
 
-  const { data, error } = await supabase
-    .from("bookings")
-    .select(BOOKING_SELECT)
-    .eq("id", bookingId)
-    .in("center_id", centerIds)
-    .maybeSingle();
+  const [bookingRes, paymentMaps] = await Promise.all([
+    supabase
+      .from("bookings")
+      .select(BOOKING_SELECT)
+      .eq("id", bookingId)
+      .in("center_id", centerIds)
+      .maybeSingle(),
+    fetchProviderLatestPayments(centerIds),
+  ]);
 
-  if (error) {
+  if (bookingRes.error) {
     return { data: null, error: "Unable to load booking details right now." };
   }
-  if (!data) return { data: null, error: null };
+  if (!bookingRes.data) return { data: null, error: null };
+
+  const booking = normalizeBooking(bookingRes.data as unknown as Record<string, unknown>);
+  booking.latest_payment = paymentMaps.byBookingId.get(booking.id) ?? null;
 
   return {
-    data: normalizeBooking(data as unknown as Record<string, unknown>),
+    data: booking,
     error: null,
   };
 }
@@ -662,14 +732,17 @@ export async function getProviderSubscriptions(
     return { data: [], error: null };
   }
 
-  const { data, error } = await supabase
-    .from("subscriptions")
-    .select(SUBSCRIPTION_SELECT)
-    .in("center_id", centerIds)
-    .order("created_at", { ascending: false })
-    .limit(150);
+  const [subsRes, paymentMaps] = await Promise.all([
+    supabase
+      .from("subscriptions")
+      .select(SUBSCRIPTION_SELECT)
+      .in("center_id", centerIds)
+      .order("created_at", { ascending: false })
+      .limit(150),
+    fetchProviderLatestPayments(centerIds),
+  ]);
 
-  if (error) {
+  if (subsRes.error) {
     return {
       data: [],
       error: "Unable to load subscriptions right now.",
@@ -677,7 +750,13 @@ export async function getProviderSubscriptions(
   }
 
   return {
-    data: ((data ?? []) as unknown as Record<string, unknown>[]).map(normalizeSubscription),
+    data: ((subsRes.data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+      const sub = normalizeSubscription(row);
+      return {
+        ...sub,
+        latest_payment: paymentMaps.bySubscriptionId.get(sub.id) ?? null,
+      };
+    }),
     error: null,
   };
 }

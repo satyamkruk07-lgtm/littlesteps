@@ -36,7 +36,7 @@ async function SubscriptionsContent() {
         eyebrow="Monthly Care Plans"
         title="My"
         accentWord="Subscriptions"
-        description="Track pending, active, paused, and expired monthly plans. Provider/admin approval activates a subscription; online payment processing arrives in Phase 10."
+        description="Track pending, active, paused, and expired monthly plans. Provider/admin approval activates a subscription; use Demo Checkout for simulated evaluation payments."
       />
 
       {res.error ? (

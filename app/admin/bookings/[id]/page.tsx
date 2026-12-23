@@ -7,12 +7,17 @@ import { ErrorState } from "@/components/parent/ErrorState";
 import { LoadingState } from "@/components/parent/LoadingState";
 import { ArrowLeftIcon } from "@/components/parent/ParentIcons";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
-import { AgeGroupBadge, BookingStatusBadge } from "@/components/parent/StatusBadge";
+import {
+  AgeGroupBadge,
+  BookingStatusBadge,
+  DemoPaymentStatusBadge,
+} from "@/components/parent/StatusBadge";
 import { BookingStatusTimeline } from "@/components/bookings/BookingStatusTimeline";
 import { AdminBookingActions } from "@/features/admin/components/AdminBookingActions";
 import {
   getAdminBookingDetail,
   getAdminBookingModerationNotes,
+  getAdminPaymentsForBooking,
 } from "@/features/admin/queries";
 import { requireRole } from "@/lib/auth/require-role";
 import {
@@ -40,9 +45,10 @@ async function AdminBookingDetailContent({
     params,
   ]);
 
-  const [res, moderationNotes] = await Promise.all([
+  const [res, moderationNotes, demoPayments] = await Promise.all([
     getAdminBookingDetail(id),
     getAdminBookingModerationNotes(id),
+    getAdminPaymentsForBooking(id),
   ]);
   if (res.error) {
     return (
@@ -222,7 +228,43 @@ async function AdminBookingDetailContent({
           </p>
         </section>
 
-        <aside className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 lg:col-span-5 space-y-4">
+        <aside className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 lg:col-span-5 space-y-5">
+          <div className="space-y-2.5 border-b border-foreground/8 pb-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-foreground">Demo Payments</h2>
+              <span className="rounded-full bg-sun-soft/90 px-2 py-0.5 font-mono text-[10px] font-bold text-[#6F5512]">
+                DEMO
+              </span>
+            </div>
+            {demoPayments.length === 0 ? (
+              <p className="text-xs text-foreground-muted">
+                No demo transactions recorded for this booking.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {demoPayments.map((dp) => (
+                  <li
+                    key={dp.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-foreground/8 bg-surface/60 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <DemoPaymentStatusBadge status={dp.payment_status} />
+                      <p className="mt-1 truncate font-mono text-[10px] text-foreground-muted">
+                        {dp.transaction_reference} · {formatCurrency(dp.amount_cents, dp.currency)}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/admin/payments/${dp.id}`}
+                      className="shrink-0 rounded-full border border-foreground/15 bg-background px-3 py-1 text-[11px] font-semibold text-foreground hover:bg-surface"
+                    >
+                      Inspect
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           <h2 className="text-base font-bold text-foreground">Moderation Actions</h2>
           <AdminBookingActions
             bookingId={b.id}
