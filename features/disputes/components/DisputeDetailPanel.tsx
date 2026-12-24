@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import {
   adminTransitionDisputeAction,
   postDisputeReplyAction,
@@ -35,6 +35,10 @@ export function DisputeDetailPanel({
   messages,
   auditLogs = [],
 }: DisputeDetailPanelProps) {
+  const replyFieldId = useId();
+  const statusFieldId = useId();
+  const priorityFieldId = useId();
+  const summaryFieldId = useId();
   const [replyState, replyAction, isReplying] = useActionState(
     postDisputeReplyAction,
     INITIAL_STATE,
@@ -148,7 +152,11 @@ export function DisputeDetailPanel({
         ) : (
           <form action={replyAction} className="space-y-3 pt-2">
             <input type="hidden" name="disputeId" value={dispute.id} />
+            <label htmlFor={replyFieldId} className="sr-only">
+              Reply message
+            </label>
             <textarea
+              id={replyFieldId}
               name="message"
               rows={3}
               required
@@ -206,10 +214,11 @@ export function DisputeDetailPanel({
             <input type="hidden" name="disputeId" value={dispute.id} />
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-foreground">
+                <label htmlFor={statusFieldId} className="block text-xs font-semibold text-foreground">
                   New Status
                 </label>
                 <select
+                  id={statusFieldId}
                   name="newStatus"
                   defaultValue={dispute.status}
                   className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-xs"
@@ -222,10 +231,11 @@ export function DisputeDetailPanel({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-foreground">
+                <label htmlFor={priorityFieldId} className="block text-xs font-semibold text-foreground">
                   Priority
                 </label>
                 <select
+                  id={priorityFieldId}
                   name="priority"
                   defaultValue={dispute.priority}
                   className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-xs"
@@ -237,10 +247,11 @@ export function DisputeDetailPanel({
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-foreground">
+              <label htmlFor={summaryFieldId} className="block text-xs font-semibold text-foreground">
                 Resolution / Decision Summary
               </label>
               <textarea
+                id={summaryFieldId}
                 name="resolutionSummary"
                 rows={2}
                 maxLength={1000}

@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -12,7 +10,13 @@ import {
 import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import {
+  SmoothScrollContext,
+  useSmoothScroll,
+} from "@/components/providers/smooth-scroll-context";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
+
+export { useSmoothScroll };
 
 let scrollTriggerConfigured = false;
 
@@ -22,18 +26,6 @@ if (typeof window !== "undefined") {
     ScrollTrigger.config({ ignoreMobileResize: true });
     scrollTriggerConfigured = true;
   }
-}
-
-interface SmoothScrollContextValue {
-  scrollToTarget: (target: number | string | HTMLElement, offset?: number) => void;
-}
-
-const SmoothScrollContext = createContext<SmoothScrollContextValue>({
-  scrollToTarget: () => {},
-});
-
-export function useSmoothScroll() {
-  return useContext(SmoothScrollContext);
 }
 
 interface SmoothScrollProviderProps {

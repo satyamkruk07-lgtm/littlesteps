@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { HOMEPAGE_NAV_ITEMS } from "@/lib/data/homepage";
 import { BrandLogoMark } from "@/components/layout/BrandLogoMark";
-import { useSmoothScroll } from "@/components/providers/SmoothScrollProvider";
+import { useSmoothScroll } from "@/components/providers/smooth-scroll-context";
 
 export function Footer() {
   const { scrollToTarget } = useSmoothScroll();
@@ -46,7 +46,7 @@ export function Footer() {
                         event.preventDefault();
                         scrollToTarget(item.href, -88);
                       }}
-                      className="transition hover:text-foreground focus-visible:underline"
+                      className="inline-block py-1 transition hover:text-foreground focus-visible:underline"
                     >
                       {item.label}
                     </a>
@@ -61,19 +61,19 @@ export function Footer() {
               </h2>
               <ul className="mt-3.5 space-y-2.5 text-sm text-foreground-muted">
                 <li>
-                  <Link href="/login" className="transition hover:text-foreground focus-visible:underline">
+                  <Link href="/login" className="inline-block py-1 transition hover:text-foreground focus-visible:underline">
                     Sign In
                   </Link>
                 </li>
                 <li>
-                  <Link href="/signup" className="transition hover:text-foreground focus-visible:underline">
+                  <Link href="/signup" className="inline-block py-1 transition hover:text-foreground focus-visible:underline">
                     Parent Registration
                   </Link>
                 </li>
                 <li>
                   <Link
                     href="/signup?role=provider"
-                    className="transition hover:text-foreground focus-visible:underline"
+                    className="inline-block py-1 transition hover:text-foreground focus-visible:underline"
                   >
                     Provider Application
                   </Link>
@@ -81,7 +81,7 @@ export function Footer() {
                 <li>
                   <Link
                     href="/forgot-password"
-                    className="transition hover:text-foreground focus-visible:underline"
+                    className="inline-block py-1 transition hover:text-foreground focus-visible:underline"
                   >
                     Reset Password
                   </Link>
@@ -95,17 +95,17 @@ export function Footer() {
               </h2>
               <ul className="mt-3.5 space-y-2.5 text-sm text-foreground-muted">
                 <li>
-                  <Link href="/privacy" className="transition hover:text-foreground focus-visible:underline">
+                  <Link href="/privacy" className="inline-block py-1 transition hover:text-foreground focus-visible:underline">
                     Privacy Notice
                   </Link>
                 </li>
                 <li>
-                  <Link href="/terms" className="transition hover:text-foreground focus-visible:underline">
+                  <Link href="/terms" className="inline-block py-1 transition hover:text-foreground focus-visible:underline">
                     Terms of Use
                   </Link>
                 </li>
                 <li>
-                  <Link href="/cookies" className="transition hover:text-foreground focus-visible:underline">
+                  <Link href="/cookies" className="inline-block py-1 transition hover:text-foreground focus-visible:underline">
                     Cookie Notice
                   </Link>
                 </li>

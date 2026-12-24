@@ -50,7 +50,7 @@ export default function SignupPage({ searchParams }: PageProps<"/signup">) {
         </div>
       }
     >
-      <Suspense fallback={<AuthFormSkeleton />}>
+      <Suspense fallback={<AuthFormSkeleton variant="signup" />}>
         <SignupContent searchParams={searchParams} />
       </Suspense>
     </AuthShell>

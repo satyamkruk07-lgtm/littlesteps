@@ -125,7 +125,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
       }
     >
-      <Suspense fallback={<AuthFormSkeleton />}>
+      <Suspense fallback={<AuthFormSkeleton variant="login" />}>
         <LoginContent searchParams={searchParams} />
       </Suspense>
     </AuthShell>

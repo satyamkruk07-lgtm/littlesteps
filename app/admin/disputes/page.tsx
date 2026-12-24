@@ -58,6 +58,7 @@ async function AdminDisputesContent({
         <select
           name="status"
           defaultValue={status}
+          aria-label="Filter disputes by status"
           className="rounded-full border border-foreground/15 bg-background px-3.5 py-2 text-xs font-semibold"
         >
           <option value="">All statuses</option>
@@ -71,6 +72,7 @@ async function AdminDisputesContent({
         <select
           name="category"
           defaultValue={category}
+          aria-label="Filter disputes by category"
           className="rounded-full border border-foreground/15 bg-background px-3.5 py-2 text-xs font-semibold"
         >
           <option value="">All categories</option>
@@ -84,6 +86,7 @@ async function AdminDisputesContent({
         <select
           name="priority"
           defaultValue={priority}
+          aria-label="Filter disputes by priority"
           className="rounded-full border border-foreground/15 bg-background px-3.5 py-2 text-xs font-semibold"
         >
           <option value="">All priorities</option>

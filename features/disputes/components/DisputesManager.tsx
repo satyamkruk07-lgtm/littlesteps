@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import {
   createBookingDisputeAction,
   type DisputeActionState,
@@ -55,6 +55,10 @@ export function DisputesManager({
 }: DisputesManagerProps) {
   const [selectedCategory, setSelectedCategory] =
     useState<DisputeCategory>("booking_issue");
+  const bookingFieldId = useId();
+  const categoryFieldId = useId();
+  const subjectFieldId = useId();
+  const descFieldId = useId();
   const [state, formAction, isPending] = useActionState(
     createBookingDisputeAction,
     INITIAL_STATE,
@@ -114,10 +118,11 @@ export function DisputesManager({
             <form action={formAction} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-foreground">
+                  <label htmlFor={bookingFieldId} className="block text-xs font-semibold text-foreground">
                     Booking <span className="text-[#B83B28]">*</span>
                   </label>
                   <select
+                    id={bookingFieldId}
                     name="bookingId"
                     required
                     className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-xs text-foreground"
@@ -131,10 +136,11 @@ export function DisputesManager({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-foreground">
+                  <label htmlFor={categoryFieldId} className="block text-xs font-semibold text-foreground">
                     Dispute category <span className="text-[#B83B28]">*</span>
                   </label>
                   <select
+                    id={categoryFieldId}
                     name="category"
                     value={selectedCategory}
                     onChange={(e) =>
@@ -153,10 +159,11 @@ export function DisputesManager({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground">
+                <label htmlFor={subjectFieldId} className="block text-xs font-semibold text-foreground">
                   Subject <span className="text-[#B83B28]">*</span>
                 </label>
                 <input
+                  id={subjectFieldId}
                   type="text"
                   name="subject"
                   required
@@ -168,10 +175,11 @@ export function DisputesManager({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground">
+                <label htmlFor={descFieldId} className="block text-xs font-semibold text-foreground">
                   Detailed description <span className="text-[#B83B28]">*</span>
                 </label>
                 <textarea
+                  id={descFieldId}
                   name="description"
                   rows={3}
                   required

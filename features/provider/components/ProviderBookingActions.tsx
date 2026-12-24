@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/parent/ConfirmDialog";
 import { PhoneIcon } from "@/components/provider/ProviderIcons";
 import {
@@ -26,6 +26,7 @@ export function ProviderBookingActions({
   postCompletionContactAuthorized,
 }: ProviderBookingActionsProps) {
   const router = useRouter();
+  const notesFieldId = useId();
   const [notes, setNotes] = useState("");
   const [pendingAction, setPendingAction] = useState<PendingTransition>(null);
   const [feedback, setFeedback] = useState<ProviderActionState>({ status: "idle" });
@@ -114,10 +115,11 @@ export function ProviderBookingActions({
 
       {canAcceptOrReject || canCompleteOrCancel ? (
         <div className="space-y-3 rounded-2xl border border-foreground/10 bg-surface/65 p-4">
-          <label className="block text-xs font-semibold text-foreground">
+          <label htmlFor={notesFieldId} className="block text-xs font-semibold text-foreground">
             Response note for parent <span className="font-normal text-foreground-muted">(optional)</span>
           </label>
           <textarea
+            id={notesFieldId}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}

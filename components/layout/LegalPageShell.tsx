@@ -35,18 +35,18 @@ export function LegalPageShell({
             </div>
           </Link>
           <nav aria-label="Legal navigation" className="flex flex-wrap items-center gap-4 text-xs font-medium text-foreground-muted">
-            <Link href="/privacy" className="hover:text-foreground">
+            <Link href="/privacy" className="inline-block py-1.5 hover:text-foreground">
               Privacy
             </Link>
-            <Link href="/terms" className="hover:text-foreground">
+            <Link href="/terms" className="inline-block py-1.5 hover:text-foreground">
               Terms
             </Link>
-            <Link href="/cookies" className="hover:text-foreground">
+            <Link href="/cookies" className="inline-block py-1.5 hover:text-foreground">
               Cookies
             </Link>
             <Link
               href="/login"
-              className="rounded-full bg-foreground px-3.5 py-1.5 font-semibold text-background hover:bg-foreground/90"
+              className="rounded-full bg-foreground px-3.5 py-2 font-semibold text-background hover:bg-foreground/90"
             >
               Sign In
             </Link>

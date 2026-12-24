@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { adminReviewParentAccountAction } from "@/features/admin/actions";
 import { formatDate } from "@/lib/parent/format";
 import type { ParentApprovalStatus } from "@/types/auth";
@@ -26,6 +26,8 @@ export function AdminParentApprovalCard({
   rejectionReason,
   logs,
 }: AdminParentApprovalCardProps) {
+  const publicReasonId = useId();
+  const internalNotesId = useId();
   const [publicReason, setPublicReason] = useState(rejectionReason ?? "");
   const [internalNotes, setInternalNotes] = useState("");
   const [feedback, setFeedback] = useState<{
@@ -86,11 +88,12 @@ export function AdminParentApprovalCard({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="block text-xs font-semibold text-foreground">
+          <label htmlFor={publicReasonId} className="block text-xs font-semibold text-foreground">
             Generic Parent-Facing Reason{" "}
             <span className="font-normal text-foreground-muted">(shown if rejected/suspended)</span>
           </label>
           <textarea
+            id={publicReasonId}
             rows={2}
             maxLength={500}
             value={publicReason}
@@ -101,11 +104,12 @@ export function AdminParentApprovalCard({
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-foreground">
+          <label htmlFor={internalNotesId} className="block text-xs font-semibold text-foreground">
             Internal Moderation Notes{" "}
             <span className="font-normal text-foreground-muted">(Admin-only private ledger)</span>
           </label>
           <textarea
+            id={internalNotesId}
             rows={2}
             maxLength={500}
             value={internalNotes}

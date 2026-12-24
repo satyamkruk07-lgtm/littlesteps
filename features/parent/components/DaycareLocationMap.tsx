@@ -148,7 +148,7 @@ export function DaycareLocationMap({
         </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-12">
-          <div className="relative h-[380px] overflow-hidden rounded-[1.75rem] border border-foreground/10 bg-[#F5EDE1] shadow-[0_14px_34px_-26px_rgba(29,35,50,0.22)] lg:col-span-8">
+          <div className="relative h-[300px] overflow-hidden rounded-[1.75rem] border border-foreground/10 bg-[#F5EDE1] shadow-[0_14px_34px_-26px_rgba(29,35,50,0.22)] sm:h-[380px] lg:col-span-8">
             {/* Cartographic grid lines */}
             <svg
               aria-hidden="true"
@@ -202,7 +202,7 @@ export function DaycareLocationMap({
                   onClick={() => setSelectedId(marker.center.id)}
                   style={{ left: `${marker.xPct}%`, top: `${marker.yPct}%` }}
                   aria-label={`Select ${marker.center.name} in ${marker.center.city}`}
-                  className={`absolute z-10 -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm transition ${
+                  className={`absolute z-10 min-h-[34px] -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm transition ${
                     isSelected
                       ? "z-20 scale-105 border-foreground bg-foreground text-background"
                       : "border-foreground/20 bg-[#FFFDF9] text-foreground hover:border-foreground"

@@ -12,6 +12,7 @@ import {
   LogOutIcon,
   RepeatIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   StarIcon,
   UserIcon,
   UsersIcon,
@@ -74,7 +75,7 @@ export function renderParentNavIcon(name: ParentNavItem["icon"], className = "h-
     case "payments":
       return <DollarIcon className={className} />;
     case "disputes":
-      return <BellIcon className={className} />;
+      return <ShieldCheckIcon className={className} />;
     case "notifications":
       return <BellIcon className={className} />;
     case "reviews":

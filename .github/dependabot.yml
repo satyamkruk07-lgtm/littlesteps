@@ -6,6 +6,13 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
+    ignore:
+      # eslint-config-next@16.5.1 declares peerOptional typescript@">=4.8.4 <6.1.0"
+      # Block TypeScript major upgrades (6.x / 7.x+) until Next.js officially widens peer range.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        versions: [">=6.0.0"]
     groups:
       security-and-minor:
         applies-to: security-updates

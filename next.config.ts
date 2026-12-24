@@ -59,7 +59,7 @@ const securityHeaders = [
   },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=()",
+    value: "camera=(), microphone=(), geolocation=(self)",
   },
   {
     key: "Content-Security-Policy-Report-Only",
@@ -69,6 +69,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   /* config options here */
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   experimental: {
     agentFeedback: true,
   },
