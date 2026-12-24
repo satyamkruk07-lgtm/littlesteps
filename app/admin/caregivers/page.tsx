@@ -144,6 +144,9 @@ async function AdminCaregiversContent({
                   caregiverId={cg.id}
                   isBackgroundChecked={cg.is_background_checked}
                   isActive={cg.is_active}
+                  bio={cg.bio}
+                  approvedBio={cg.approved_bio}
+                  bioModerationStatus={cg.bio_moderation_status}
                 />
               </div>
             </article>

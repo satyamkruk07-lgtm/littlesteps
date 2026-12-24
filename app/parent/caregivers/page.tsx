@@ -9,6 +9,7 @@ import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
 import { CaregiverFilters } from "@/features/parent/components/CaregiverFilters";
 import { requireRole } from "@/lib/auth/require-role";
 import { discoverCaregivers } from "@/lib/parent/queries";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export const metadata: Metadata = {
   title: "Caregivers · Parent Studio · Little Steps",
@@ -31,6 +32,29 @@ async function CaregiversContent({
   const minExperience = Number.isFinite(minExpRaw) && minExpRaw > 0 ? minExpRaw : null;
   const backgroundCheckedOnly = params.bgChecked === "1";
 
+  const hasFilters = Boolean(q || city || language || minExperience || backgroundCheckedOnly);
+
+  if (hasFilters) {
+    const rl = await checkRateLimit({ action: "search" });
+    if (!rl.allowed) {
+      return (
+        <div>
+          <ParentPageHeader
+            eyebrow="Verified Care Teams"
+            title="Explore"
+            accentWord="Caregivers"
+            description="Meet active staff members working at published, admin-verified centers. Private documents and personal contact details are never exposed."
+          />
+          <ErrorState
+            message={rl.message ?? "Too many search requests. Please wait a moment."}
+            retryHref="/parent/caregivers"
+            retryLabel="Reset Search"
+          />
+        </div>
+      );
+    }
+  }
+
   const res = await discoverCaregivers({
     q,
     city,
@@ -38,8 +62,6 @@ async function CaregiversContent({
     minExperience,
     backgroundCheckedOnly,
   });
-
-  const hasFilters = Boolean(q || city || language || minExperience || backgroundCheckedOnly);
 
   return (
     <div>

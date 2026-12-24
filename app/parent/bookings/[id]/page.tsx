@@ -92,7 +92,8 @@ async function BookingDetailContent({
               {booking.center ? (
                 <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-foreground-muted">
                   <MapPinIcon className="h-3.5 w-3.5" />
-                  {booking.center.address_line1} · {booking.center.city}, {booking.center.state}
+                  {booking.center.address_line1 ? `${booking.center.address_line1} · ` : ""}
+                  {booking.center.city}, {booking.center.state}
                 </p>
               ) : null}
             </div>

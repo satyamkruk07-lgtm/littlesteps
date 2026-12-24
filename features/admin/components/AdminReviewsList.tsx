@@ -8,7 +8,7 @@ import { StarIcon, TrashIcon } from "@/components/parent/ParentIcons";
 import { EyeIcon } from "@/components/provider/ProviderIcons";
 import {
   adminDeleteReviewAction,
-  adminToggleReviewPublishedAction,
+  adminModerateReviewAction,
   type AdminActionState,
 } from "@/features/admin/actions";
 import { formatDate } from "@/lib/parent/format";
@@ -16,6 +16,7 @@ import type { AdminReviewRow } from "@/types/admin";
 
 export function AdminReviewsList({ reviews }: { reviews: AdminReviewRow[] }) {
   const [deleting, setDeleting] = useState<AdminReviewRow | null>(null);
+  const [notesById, setNotesById] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<AdminActionState>({ status: "idle" });
   const [isPending, startTransition] = useTransition();
 
@@ -44,7 +45,9 @@ export function AdminReviewsList({ reviews }: { reviews: AdminReviewRow[] }) {
         </div>
       ) : null}
 
-      {reviews.map((rev) => (
+      {reviews.map((rev) => {
+        const modStatus = rev.moderation_status ?? (rev.is_published ? "approved" : "pending");
+        return (
         <article
           key={rev.id}
           className="rounded-[1.5rem] border border-foreground/8 bg-[#FFFDF9] p-5 space-y-3"
@@ -59,10 +62,18 @@ export function AdminReviewsList({ reviews }: { reviews: AdminReviewRow[] }) {
                   className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
                     rev.is_published
                       ? "border-[#9CD5BE] bg-mint-soft text-[#1E543E]"
-                      : "border-[#EAD389] bg-sun-soft text-[#6F5512]"
+                      : modStatus === "rejected"
+                        ? "border-[#E8B2A7] bg-[#FFF0EC] text-[#8A2C1D]"
+                        : "border-[#EAD389] bg-sun-soft text-[#6F5512]"
                   }`}
                 >
-                  {rev.is_published ? "Published" : "Hidden / Moderated"}
+                  {rev.is_published
+                    ? "Published"
+                    : modStatus === "changes_requested"
+                      ? "Changes Requested"
+                      : modStatus === "rejected"
+                        ? "Rejected / Hidden"
+                        : "Pending Moderation"}
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-foreground-muted">
@@ -76,30 +87,62 @@ export function AdminReviewsList({ reviews }: { reviews: AdminReviewRow[] }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isPending || rev.is_published}
+                onClick={() =>
+                  startTransition(async () => {
+                    setFeedback(
+                      await adminModerateReviewAction(
+                        rev.id,
+                        "approved",
+                        notesById[rev.id],
+                      ),
+                    );
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-mint-accent px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-45"
+              >
+                <EyeIcon className="h-3.5 w-3.5" />
+                Approve &amp; Publish
+              </button>
               <button
                 type="button"
                 disabled={isPending}
                 onClick={() =>
                   startTransition(async () => {
                     setFeedback(
-                      await adminToggleReviewPublishedAction(rev.id, !rev.is_published),
+                      await adminModerateReviewAction(
+                        rev.id,
+                        "changes_requested",
+                        notesById[rev.id],
+                      ),
+                    );
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#EAD389] bg-sun-soft/75 px-3.5 py-1.5 text-xs font-semibold text-[#6F5512] hover:opacity-90 disabled:opacity-50"
+              >
+                Request Changes
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() =>
+                  startTransition(async () => {
+                    setFeedback(
+                      await adminModerateReviewAction(
+                        rev.id,
+                        "rejected",
+                        notesById[rev.id],
+                      ),
                     );
                   })
                 }
                 className="inline-flex items-center gap-1.5 rounded-full border border-foreground/15 bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-surface disabled:opacity-60"
               >
-                {rev.is_published ? (
-                  <>
-                    <EyeOffIcon className="h-3.5 w-3.5" />
-                    Hide
-                  </>
-                ) : (
-                  <>
-                    <EyeIcon className="h-3.5 w-3.5" />
-                    Republish
-                  </>
-                )}
+                <EyeOffIcon className="h-3.5 w-3.5" />
+                Reject / Hide
               </button>
               <button
                 type="button"
@@ -116,8 +159,28 @@ export function AdminReviewsList({ reviews }: { reviews: AdminReviewRow[] }) {
           <p className="text-sm leading-relaxed text-foreground">
             {rev.comment || <span className="italic text-foreground-muted">No written comment.</span>}
           </p>
+
+          {rev.moderation_notes ? (
+            <p className="rounded-xl bg-surface/75 px-3 py-2 text-xs text-foreground-muted">
+              <strong className="text-foreground">Previous moderation note:</strong>{" "}
+              {rev.moderation_notes}
+            </p>
+          ) : null}
+
+          <input
+            type="text"
+            value={notesById[rev.id] ?? ""}
+            onChange={(e) =>
+              setNotesById((prev) => ({ ...prev, [rev.id]: e.target.value }))
+            }
+            maxLength={500}
+            aria-label="Optional review moderation note"
+            placeholder="Parent guidance when requesting changes, or admin-only audit note for approve/reject…"
+            className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-xs text-foreground"
+          />
         </article>
-      ))}
+        );
+      })}
 
       <ConfirmDialog
         open={Boolean(deleting)}

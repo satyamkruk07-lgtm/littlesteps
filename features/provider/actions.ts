@@ -11,11 +11,21 @@ import {
   isValidUuid,
   validateParentProfileExtended,
 } from "@/lib/parent/validation";
+import {
+  isValidCertificationCategory,
+  type CertificationCategory,
+} from "@/lib/provider/certification";
 import { sanitizeUploadFilename } from "@/lib/provider/format";
 import {
   sendAdminNotificationEmail,
   type AdminEmailDispatchResult,
 } from "@/lib/email/admin-notifications";
+import { recordSecurityEvent, recordSignedUrlAudit } from "@/lib/security/audit-log";
+import {
+  inspectDocumentBinary,
+  scanDocumentForMalware,
+} from "@/lib/security/file-validation";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import {
   ALLOWED_DOCUMENT_MIMES,
   isValidDocumentType,
@@ -290,6 +300,15 @@ export async function prepareProviderDocumentUploadAction(input: {
     };
   }
 
+  const rl = await checkRateLimit({
+    action: "provider_mutation",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { ok: false, error: rl.message };
+  }
+
   if (!isValidDocumentType(input.documentType)) {
     return { ok: false, error: "Invalid document category selected." };
   }
@@ -345,6 +364,10 @@ export async function finalizeProviderDocumentRecordAction(input: {
   fileSizeBytes: number;
   centerId?: string | null;
   caregiverId?: string | null;
+  certificationCategory?: string | null;
+  documentNumber?: string | null;
+  issuingAuthority?: string | null;
+  issuedAt?: string | null;
   expiresAt?: string | null;
   replaceDocumentId?: string | null;
 }): Promise<ProviderActionState> {
@@ -377,6 +400,100 @@ export async function finalizeProviderDocumentRecordAction(input: {
   const caregiverId =
     input.caregiverId && isValidUuid(input.caregiverId) ? input.caregiverId : null;
   const expiresAt = input.expiresAt?.trim() ? input.expiresAt.trim() : null;
+  const issuedAt = input.issuedAt?.trim() ? input.issuedAt.trim() : null;
+  const issuingAuthority =
+    input.issuingAuthority?.trim().slice(0, 150) || null;
+  const documentNumber =
+    input.documentNumber?.trim().slice(0, 80) || null;
+  const certificationCategory: CertificationCategory =
+    input.certificationCategory && isValidCertificationCategory(input.certificationCategory)
+      ? input.certificationCategory
+      : input.documentType === "childcare_license"
+        ? "childcare_license"
+        : input.documentType === "safety_inspection"
+          ? "safety_certification"
+          : input.documentType === "first_aid_certification"
+            ? "training_certificate"
+            : "other";
+
+  // Server-side binary inspection: download uploaded bytes from private storage,
+  // verify magic-byte signature + PDF active content, strip EXIF/metadata on images,
+  // and run pluggable malware scan hook. Delete rejected uploads immediately.
+  const { data: downloadedBlob, error: downloadError } = await auth.supabase.storage
+    .from("provider-documents")
+    .download(input.storagePath);
+
+  if (downloadError || !downloadedBlob) {
+    return {
+      status: "error",
+      message: "Uploaded file could not be verified on server storage. Please re-upload.",
+    };
+  }
+
+  const rawBytes = new Uint8Array(await downloadedBlob.arrayBuffer());
+  const inspection = inspectDocumentBinary(rawBytes, input.mimeType);
+
+  if (!inspection.ok || !inspection.detectedMime) {
+    await auth.supabase.storage.from("provider-documents").remove([input.storagePath]);
+    await recordSecurityEvent(
+      {
+        category: "upload_rejected",
+        outcome: "deny",
+        actorId: auth.context.userId,
+        actorRole: "provider",
+        metadata: { claimedMime: input.mimeType },
+      },
+      { supabase: auth.supabase, persistDb: true },
+    );
+    return {
+      status: "error",
+      message:
+        inspection.error ??
+        "Document failed server-side binary signature verification and was removed.",
+    };
+  }
+
+  let effectiveByteLength = inspection.cleanBytes.byteLength;
+  if (inspection.metadataStripped) {
+    const cleanCopy = new Uint8Array(inspection.cleanBytes.byteLength);
+    cleanCopy.set(inspection.cleanBytes);
+    const { error: reuploadError } = await auth.supabase.storage
+      .from("provider-documents")
+      .upload(input.storagePath, new Blob([cleanCopy], { type: inspection.detectedMime }), {
+        contentType: inspection.detectedMime,
+        upsert: true,
+      });
+    if (reuploadError) {
+      await auth.supabase.storage.from("provider-documents").remove([input.storagePath]);
+      return {
+        status: "error",
+        message: "Unable to persist sanitized image bytes. Please upload again.",
+      };
+    }
+    effectiveByteLength = cleanCopy.byteLength;
+  }
+
+  const scanResult = await scanDocumentForMalware(
+    inspection.cleanBytes,
+    inspection.detectedMime,
+  );
+  if (scanResult.status === "infected") {
+    await auth.supabase.storage.from("provider-documents").remove([input.storagePath]);
+    await recordSecurityEvent(
+      {
+        category: "upload_rejected",
+        outcome: "deny",
+        actorId: auth.context.userId,
+        actorRole: "provider",
+        metadata: { reason: "malware_infected" },
+      },
+      { supabase: auth.supabase, persistDb: true },
+    );
+    return {
+      status: "error",
+      message: "Upload rejected by security malware scanning and removed.",
+    };
+  }
 
   if (input.replaceDocumentId && isValidUuid(input.replaceDocumentId)) {
     const { data: priorDoc } = await auth.supabase
@@ -386,21 +503,44 @@ export async function finalizeProviderDocumentRecordAction(input: {
       .eq("provider_id", provider.id)
       .maybeSingle();
 
-    const { data: updatedDoc, error } = await auth.supabase
+    const updateFields = {
+      document_type: input.documentType,
+      original_filename: safeFilename,
+      mime_type: inspection.detectedMime,
+      file_size_bytes: effectiveByteLength,
+      center_id: centerId,
+      caregiver_id: caregiverId,
+      expires_at: expiresAt,
+    };
+
+    let { data: updatedDoc, error } = await auth.supabase
       .from("provider_documents")
       .update({
-        document_type: input.documentType,
-        original_filename: safeFilename,
-        mime_type: input.mimeType,
-        file_size_bytes: Math.round(input.fileSizeBytes),
-        center_id: centerId,
-        caregiver_id: caregiverId,
-        expires_at: expiresAt,
+        ...updateFields,
+        malware_scan_status: scanResult.status,
+        metadata_stripped: inspection.metadataStripped,
+        certification_category: certificationCategory,
+        document_number: documentNumber,
+        issuing_authority: issuingAuthority,
+        issued_at: issuedAt,
+        certification_status: "pending",
       })
       .eq("id", input.replaceDocumentId)
       .eq("provider_id", provider.id)
       .select("id, updated_at")
       .single();
+
+    if (error && (error.code === "42703" || error.message.toLowerCase().includes("column"))) {
+      const fallback = await auth.supabase
+        .from("provider_documents")
+        .update(updateFields)
+        .eq("id", input.replaceDocumentId)
+        .eq("provider_id", provider.id)
+        .select("id, updated_at")
+        .single();
+      updatedDoc = fallback.data;
+      error = fallback.error;
+    }
 
     if (error || !updatedDoc) {
       return {
@@ -457,22 +597,43 @@ export async function finalizeProviderDocumentRecordAction(input: {
     };
   }
 
-  const { data, error } = await auth.supabase
+  const insertFields = {
+    provider_id: provider.id,
+    center_id: centerId,
+    caregiver_id: caregiverId,
+    document_type: input.documentType,
+    storage_bucket: "provider-documents",
+    storage_path: input.storagePath,
+    original_filename: safeFilename,
+    mime_type: inspection.detectedMime,
+    file_size_bytes: effectiveByteLength,
+    expires_at: expiresAt,
+  };
+
+  let { data, error } = await auth.supabase
     .from("provider_documents")
     .insert({
-      provider_id: provider.id,
-      center_id: centerId,
-      caregiver_id: caregiverId,
-      document_type: input.documentType,
-      storage_bucket: "provider-documents",
-      storage_path: input.storagePath,
-      original_filename: safeFilename,
-      mime_type: input.mimeType,
-      file_size_bytes: Math.round(input.fileSizeBytes),
-      expires_at: expiresAt,
+      ...insertFields,
+      malware_scan_status: scanResult.status,
+      metadata_stripped: inspection.metadataStripped,
+      certification_category: certificationCategory,
+      document_number: documentNumber,
+      issuing_authority: issuingAuthority,
+      issued_at: issuedAt,
+      certification_status: "pending",
     })
     .select("id, created_at")
     .single();
+
+  if (error && (error.code === "42703" || error.message.toLowerCase().includes("column"))) {
+    const fallback = await auth.supabase
+      .from("provider_documents")
+      .insert(insertFields)
+      .select("id, created_at")
+      .single();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return {
@@ -545,6 +706,17 @@ export async function getProviderDocumentSignedUrlAction(
     .maybeSingle();
 
   if (!doc) {
+    await recordSignedUrlAudit({
+      supabase: auth.supabase,
+      actorId: auth.context.userId,
+      actorRole: "provider",
+      documentId,
+      bucket: "provider-documents",
+      targetProviderId: provider.id,
+      expirySeconds: 120,
+      outcome: "deny",
+      reason: "not_found_or_denied",
+    });
     return { ok: false, error: "Document not found or access denied." };
   }
 
@@ -553,11 +725,33 @@ export async function getProviderDocumentSignedUrlAction(
     .createSignedUrl(doc.storage_path, 120);
 
   if (error || !data?.signedUrl) {
+    await recordSignedUrlAudit({
+      supabase: auth.supabase,
+      actorId: auth.context.userId,
+      actorRole: "provider",
+      documentId: doc.id,
+      bucket: doc.storage_bucket,
+      targetProviderId: provider.id,
+      expirySeconds: 120,
+      outcome: "error",
+      reason: "signed_url_generation_failed",
+    });
     return {
       ok: false,
       error: "Unable to generate a secure preview link right now.",
     };
   }
+
+  await recordSignedUrlAudit({
+    supabase: auth.supabase,
+    actorId: auth.context.userId,
+    actorRole: "provider",
+    documentId: doc.id,
+    bucket: doc.storage_bucket,
+    targetProviderId: provider.id,
+    expirySeconds: 120,
+    outcome: "allow",
+  });
 
   return { ok: true, url: data.signedUrl };
 }
@@ -641,9 +835,19 @@ export async function createDaycareCenterAction(
     state: formData.get("state"),
     postalCode: formData.get("postalCode"),
     country: formData.get("country"),
+    latitude: formData.get("latitude"),
+    longitude: formData.get("longitude"),
     contactPhone: formData.get("contactPhone"),
     contactEmail: formData.get("contactEmail"),
     is247: formData.get("is247"),
+    offersDayCare: formData.get("offersDayCare") ?? "false",
+    offersNightCare: formData.get("offersNightCare"),
+    offersEmergencyCare: formData.get("offersEmergencyCare"),
+    dayStartTime: formData.get("dayStartTime"),
+    dayEndTime: formData.get("dayEndTime"),
+    nightStartTime: formData.get("nightStartTime"),
+    nightEndTime: formData.get("nightEndTime"),
+    emergencyContactNote: formData.get("emergencyContactNote"),
     minAgeMonths: formData.get("minAgeMonths"),
     maxAgeMonths: formData.get("maxAgeMonths"),
     totalCapacity: formData.get("totalCapacity"),
@@ -658,32 +862,65 @@ export async function createDaycareCenterAction(
     };
   }
 
+  const rl = await checkRateLimit({
+    action: "provider_mutation",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
+  }
+
   const safePublished =
     provider.verification_status === "approved" ? parsed.data.isPublished : false;
 
-  const { data, error } = await auth.supabase
+  const baseInsertPayload = {
+    provider_id: provider.id,
+    name: parsed.data.name,
+    slug: parsed.data.slug,
+    description: parsed.data.description,
+    address_line1: parsed.data.addressLine1,
+    address_line2: parsed.data.addressLine2,
+    city: parsed.data.city,
+    state: parsed.data.state,
+    postal_code: parsed.data.postalCode,
+    country: parsed.data.country,
+    latitude: parsed.data.latitude,
+    longitude: parsed.data.longitude,
+    contact_phone: parsed.data.contactPhone,
+    contact_email: parsed.data.contactEmail,
+    is_24_7: parsed.data.is247,
+    min_age_months: parsed.data.minAgeMonths,
+    max_age_months: parsed.data.maxAgeMonths,
+    total_capacity: parsed.data.totalCapacity,
+    is_published: safePublished,
+  };
+
+  let { data, error } = await auth.supabase
     .from("daycare_centers")
     .insert({
-      provider_id: provider.id,
-      name: parsed.data.name,
-      slug: parsed.data.slug,
-      description: parsed.data.description,
-      address_line1: parsed.data.addressLine1,
-      address_line2: parsed.data.addressLine2,
-      city: parsed.data.city,
-      state: parsed.data.state,
-      postal_code: parsed.data.postalCode,
-      country: parsed.data.country,
-      contact_phone: parsed.data.contactPhone,
-      contact_email: parsed.data.contactEmail,
-      is_24_7: parsed.data.is247,
-      min_age_months: parsed.data.minAgeMonths,
-      max_age_months: parsed.data.maxAgeMonths,
-      total_capacity: parsed.data.totalCapacity,
-      is_published: safePublished,
+      ...baseInsertPayload,
+      offers_day_care: parsed.data.offersDayCare,
+      offers_night_care: parsed.data.offersNightCare,
+      offers_emergency_care: parsed.data.offersEmergencyCare,
+      day_start_time: parsed.data.dayStartTime,
+      day_end_time: parsed.data.dayEndTime,
+      night_start_time: parsed.data.nightStartTime,
+      night_end_time: parsed.data.nightEndTime,
+      emergency_contact_note: parsed.data.emergencyContactNote,
     })
     .select("id, created_at")
     .single();
+
+  if (error && (error.code === "42703" || error.message.toLowerCase().includes("column"))) {
+    const fallback = await auth.supabase
+      .from("daycare_centers")
+      .insert(baseInsertPayload)
+      .select("id, created_at")
+      .single();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return {
@@ -744,9 +981,19 @@ export async function updateDaycareCenterAction(
     state: formData.get("state"),
     postalCode: formData.get("postalCode"),
     country: formData.get("country"),
+    latitude: formData.get("latitude"),
+    longitude: formData.get("longitude"),
     contactPhone: formData.get("contactPhone"),
     contactEmail: formData.get("contactEmail"),
     is247: formData.get("is247"),
+    offersDayCare: formData.get("offersDayCare") ?? "false",
+    offersNightCare: formData.get("offersNightCare"),
+    offersEmergencyCare: formData.get("offersEmergencyCare"),
+    dayStartTime: formData.get("dayStartTime"),
+    dayEndTime: formData.get("dayEndTime"),
+    nightStartTime: formData.get("nightStartTime"),
+    nightEndTime: formData.get("nightEndTime"),
+    emergencyContactNote: formData.get("emergencyContactNote"),
     minAgeMonths: formData.get("minAgeMonths"),
     maxAgeMonths: formData.get("maxAgeMonths"),
     totalCapacity: formData.get("totalCapacity"),
@@ -764,39 +1011,74 @@ export async function updateDaycareCenterAction(
   const { data: priorCenter } = await auth.supabase
     .from("daycare_centers")
     .select(
-      "id, name, slug, address_line1, city, state, postal_code, min_age_months, max_age_months, total_capacity",
+      "id, name, slug, description, address_line1, city, state, postal_code, min_age_months, max_age_months, total_capacity",
     )
     .eq("id", centerId)
     .eq("provider_id", provider.id)
     .maybeSingle();
 
+  const rl = await checkRateLimit({
+    action: "provider_mutation",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
+  }
+
   const nextPublished =
     provider.verification_status === "approved" ? parsed.data.isPublished : false;
 
-  const { data: updatedCenter, error } = await auth.supabase
+  const baseUpdatePayload = {
+    name: parsed.data.name,
+    slug: parsed.data.slug,
+    description: parsed.data.description,
+    address_line1: parsed.data.addressLine1,
+    address_line2: parsed.data.addressLine2,
+    city: parsed.data.city,
+    state: parsed.data.state,
+    postal_code: parsed.data.postalCode,
+    country: parsed.data.country,
+    latitude: parsed.data.latitude,
+    longitude: parsed.data.longitude,
+    contact_phone: parsed.data.contactPhone,
+    contact_email: parsed.data.contactEmail,
+    is_24_7: parsed.data.is247,
+    min_age_months: parsed.data.minAgeMonths,
+    max_age_months: parsed.data.maxAgeMonths,
+    total_capacity: parsed.data.totalCapacity,
+    is_published: nextPublished,
+  };
+
+  let { data: updatedCenter, error } = await auth.supabase
     .from("daycare_centers")
     .update({
-      name: parsed.data.name,
-      slug: parsed.data.slug,
-      description: parsed.data.description,
-      address_line1: parsed.data.addressLine1,
-      address_line2: parsed.data.addressLine2,
-      city: parsed.data.city,
-      state: parsed.data.state,
-      postal_code: parsed.data.postalCode,
-      country: parsed.data.country,
-      contact_phone: parsed.data.contactPhone,
-      contact_email: parsed.data.contactEmail,
-      is_24_7: parsed.data.is247,
-      min_age_months: parsed.data.minAgeMonths,
-      max_age_months: parsed.data.maxAgeMonths,
-      total_capacity: parsed.data.totalCapacity,
-      is_published: nextPublished,
+      ...baseUpdatePayload,
+      offers_day_care: parsed.data.offersDayCare,
+      offers_night_care: parsed.data.offersNightCare,
+      offers_emergency_care: parsed.data.offersEmergencyCare,
+      day_start_time: parsed.data.dayStartTime,
+      day_end_time: parsed.data.dayEndTime,
+      night_start_time: parsed.data.nightStartTime,
+      night_end_time: parsed.data.nightEndTime,
+      emergency_contact_note: parsed.data.emergencyContactNote,
     })
     .eq("id", centerId)
     .eq("provider_id", provider.id)
     .select("id, updated_at")
     .single();
+
+  if (error && (error.code === "42703" || error.message.toLowerCase().includes("column"))) {
+    const fallback = await auth.supabase
+      .from("daycare_centers")
+      .update(baseUpdatePayload)
+      .eq("id", centerId)
+      .eq("provider_id", provider.id)
+      .select("id, updated_at")
+      .single();
+    updatedCenter = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !updatedCenter) {
     return {
@@ -841,14 +1123,22 @@ export async function updateDaycareCenterAction(
     alertSuffix = formatAdminAlertNote(emailRes);
   }
 
+  const descriptionChanged =
+    priorCenter !== null &&
+    (priorCenter.description ?? null) !== (parsed.data.description ?? null);
+
   revalidatePath("/provider", "layout");
   revalidatePath("/provider/daycare-centres");
   revalidatePath(`/provider/daycare-centres/${centerId}`);
+  revalidatePath("/admin", "layout");
+  revalidatePath(`/admin/daycare-centres/${centerId}`);
   return {
     status: "success",
     message: shouldNotifyResubmission
       ? `Daycare centre updated and resubmitted for review.${alertSuffix}`
-      : "Daycare centre updated.",
+      : descriptionChanged
+        ? "Daycare centre updated. Submitted description changes remain pending administrator approval while any previously approved public description stays unchanged."
+        : "Daycare centre updated.",
   };
 }
 
@@ -935,6 +1225,15 @@ export async function createCaregiverAction(
   }
 
   // Verify ownership of the target centre explicitly.
+  const rl = await checkRateLimit({
+    action: "provider_mutation",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
+  }
+
   const { data: ownedCenter } = await auth.supabase
     .from("daycare_centers")
     .select("id, name")
@@ -1022,6 +1321,15 @@ export async function updateCaregiverAction(
       message: parsed.message,
       fieldErrors: parsed.fieldErrors,
     };
+  }
+
+  const rl = await checkRateLimit({
+    action: "provider_mutation",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
   }
 
   // Never send is_background_checked or center_id (immutable / admin-only).
@@ -1274,6 +1582,7 @@ export async function createAvailabilitySlotAction(
   const parsed = validateAvailabilitySlotInput({
     centerId: formData.get("centerId"),
     slotType: formData.get("slotType"),
+    servicePeriod: formData.get("servicePeriod"),
     startsAt: formData.get("startsAt"),
     endsAt: formData.get("endsAt"),
     capacity: formData.get("capacity"),
@@ -1299,14 +1608,35 @@ export async function createAvailabilitySlotAction(
     return { status: "error", message: "You do not own the selected daycare centre." };
   }
 
-  const { error } = await auth.supabase.from("availability_slots").insert({
+  const rl = await checkRateLimit({
+    action: "provider_mutation",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
+  }
+
+  const slotInsertBase = {
     center_id: parsed.data.centerId,
     slot_type: parsed.data.slotType,
     starts_at: parsed.data.startsAt,
     ends_at: parsed.data.endsAt,
     capacity: parsed.data.capacity,
     is_active: parsed.data.isActive,
+  };
+
+  let { error } = await auth.supabase.from("availability_slots").insert({
+    ...slotInsertBase,
+    service_period: parsed.data.servicePeriod,
   });
+
+  if (error && (error.code === "42703" || error.message.toLowerCase().includes("column"))) {
+    const fallback = await auth.supabase
+      .from("availability_slots")
+      .insert(slotInsertBase);
+    error = fallback.error;
+  }
 
   if (error) {
     return {

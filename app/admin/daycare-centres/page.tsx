@@ -92,6 +92,7 @@ async function AdminCentersContent({
               type="search"
               name="q"
               defaultValue={q}
+              aria-label="Search daycare centres"
               placeholder="Search centre name, city, or provider organization…"
               className="w-full rounded-full border border-foreground/15 bg-background py-2 pr-4 pl-10 text-sm text-foreground placeholder:text-foreground-muted/70"
             />

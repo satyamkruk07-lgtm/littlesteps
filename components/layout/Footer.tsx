@@ -91,13 +91,25 @@ export function Footer() {
 
             <div className="col-span-2 sm:col-span-1">
               <h2 className="text-xs font-semibold tracking-wider text-foreground uppercase">
-                Safety Model
+                Privacy &amp; Trust
               </h2>
               <ul className="mt-3.5 space-y-2.5 text-sm text-foreground-muted">
-                <li>Admin Provider Approval</li>
+                <li>
+                  <Link href="/privacy" className="transition hover:text-foreground focus-visible:underline">
+                    Privacy Notice
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/terms" className="transition hover:text-foreground focus-visible:underline">
+                    Terms of Use
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/cookies" className="transition hover:text-foreground focus-visible:underline">
+                    Cookie Notice
+                  </Link>
+                </li>
                 <li>Minimal Child Profiles</li>
-                <li>Masked Guardian Phones</li>
-                <li>Unified Slot Capacity</li>
               </ul>
             </div>
           </div>

@@ -146,6 +146,7 @@ async function AdminBookingsContent({
               type="search"
               name="q"
               defaultValue={q}
+              aria-label="Search bookings"
               placeholder="Search parent, child, centre, provider, or UUID…"
               className="w-full rounded-full border border-foreground/15 bg-background py-2 pr-4 pl-10 text-sm text-foreground placeholder:text-foreground-muted/70"
             />

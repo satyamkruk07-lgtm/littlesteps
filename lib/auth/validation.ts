@@ -95,6 +95,7 @@ export interface SignupInput {
   organizationName: string;
   licenseNumber: string;
   acceptTerms: boolean;
+  parentalAuthority: boolean;
 }
 
 export function validateSignupInput(raw: {
@@ -106,6 +107,7 @@ export function validateSignupInput(raw: {
   organizationName?: unknown;
   licenseNumber?: unknown;
   acceptTerms: unknown;
+  parentalAuthority?: unknown;
 }): ValidationResult<
   SignupInput,
   | "role"
@@ -116,6 +118,7 @@ export function validateSignupInput(raw: {
   | "organizationName"
   | "licenseNumber"
   | "acceptTerms"
+  | "parentalAuthority"
 > {
   const rawRole = normalizeText(raw.role);
   const fullName = normalizeText(raw.fullName);
@@ -129,6 +132,10 @@ export function validateSignupInput(raw: {
     raw.acceptTerms === true ||
     raw.acceptTerms === "on" ||
     raw.acceptTerms === "true";
+  const parentalAuthority =
+    raw.parentalAuthority === true ||
+    raw.parentalAuthority === "on" ||
+    raw.parentalAuthority === "true";
 
   const fieldErrors: FieldErrors<
     | "role"
@@ -139,6 +146,7 @@ export function validateSignupInput(raw: {
     | "organizationName"
     | "licenseNumber"
     | "acceptTerms"
+    | "parentalAuthority"
   > = {};
 
   if (rawRole !== "parent" && rawRole !== "provider") {
@@ -177,7 +185,12 @@ export function validateSignupInput(raw: {
   }
 
   if (!acceptTerms) {
-    fieldErrors.acceptTerms = "You must accept the Little Steps platform terms to continue.";
+    fieldErrors.acceptTerms = "You must accept the draft platform terms and privacy notice to continue.";
+  }
+
+  if (rawRole === "parent" && !parentalAuthority) {
+    fieldErrors.parentalAuthority =
+      "Please affirm that you are 18+ and an authorized parent or lawful guardian.";
   }
 
   if (Object.keys(fieldErrors).length > 0) {
@@ -199,6 +212,7 @@ export function validateSignupInput(raw: {
       organizationName,
       licenseNumber,
       acceptTerms,
+      parentalAuthority: rawRole === "parent" ? parentalAuthority : false,
     },
   };
 }

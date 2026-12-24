@@ -26,6 +26,7 @@ export function SignupForm({ initialRole = "parent" }: SignupFormProps) {
   const orgId = useId();
   const licenseId = useId();
   const termsId = useId();
+  const guardianId = useId();
 
   const [serverState, formAction, isPending] = useActionState(
     signupAction,
@@ -45,6 +46,7 @@ export function SignupForm({ initialRole = "parent" }: SignupFormProps) {
       | "organizationName"
       | "licenseNumber"
       | "acceptTerms"
+      | "parentalAuthority"
     >
   >({});
 
@@ -61,6 +63,8 @@ export function SignupForm({ initialRole = "parent" }: SignupFormProps) {
       clientErrors.licenseNumber ?? serverState.fieldErrors?.licenseNumber,
     acceptTerms:
       clientErrors.acceptTerms ?? serverState.fieldErrors?.acceptTerms,
+    parentalAuthority:
+      clientErrors.parentalAuthority ?? serverState.fieldErrors?.parentalAuthority,
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -74,6 +78,7 @@ export function SignupForm({ initialRole = "parent" }: SignupFormProps) {
       organizationName: data.get("organizationName"),
       licenseNumber: data.get("licenseNumber"),
       acceptTerms: data.get("acceptTerms"),
+      parentalAuthority: data.get("parentalAuthority"),
     });
 
     if (!result.ok) {
@@ -315,27 +320,66 @@ export function SignupForm({ initialRole = "parent" }: SignupFormProps) {
           error={errors.confirmPassword}
         />
 
-        <div>
-          <label
-            htmlFor={termsId}
-            className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-foreground-muted"
-          >
-            <input
-              id={termsId}
-              name="acceptTerms"
-              type="checkbox"
-              aria-invalid={Boolean(errors.acceptTerms)}
-              className="mt-0.5 h-4 w-4 rounded border-foreground/25 accent-[#1D2332]"
-            />
-            <span>
-              I accept the Little Steps platform terms and privacy-first child data
-              guidelines.
-            </span>
-          </label>
-          {errors.acceptTerms ? (
-            <p role="alert" className="mt-1.5 text-xs font-medium text-[#B83B28]">
-              {errors.acceptTerms}
-            </p>
+        <div className="space-y-3">
+          <div>
+            <label
+              htmlFor={termsId}
+              className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-foreground-muted"
+            >
+              <input
+                id={termsId}
+                name="acceptTerms"
+                type="checkbox"
+                aria-invalid={Boolean(errors.acceptTerms)}
+                className="mt-0.5 h-4 w-4 rounded border-foreground/25 accent-[#1D2332]"
+              />
+              <span>
+                I accept the Little Steps{" "}
+                <Link href="/terms" className="font-semibold text-foreground underline underline-offset-2">
+                  Terms of Use
+                </Link>
+                ,{" "}
+                <Link href="/privacy" className="font-semibold text-foreground underline underline-offset-2">
+                  Privacy Notice
+                </Link>
+                , and{" "}
+                <Link href="/cookies" className="font-semibold text-foreground underline underline-offset-2">
+                  Cookie Notice
+                </Link>{" "}
+                (technical drafts).
+              </span>
+            </label>
+            {errors.acceptTerms ? (
+              <p role="alert" className="mt-1.5 text-xs font-medium text-[#B83B28]">
+                {errors.acceptTerms}
+              </p>
+            ) : null}
+          </div>
+
+          {role === "parent" ? (
+            <div>
+              <label
+                htmlFor={guardianId}
+                className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-foreground-muted"
+              >
+                <input
+                  id={guardianId}
+                  name="parentalAuthority"
+                  type="checkbox"
+                  aria-invalid={Boolean(errors.parentalAuthority)}
+                  className="mt-0.5 h-4 w-4 rounded border-foreground/25 accent-[#1D2332]"
+                />
+                <span>
+                  I affirm that I am 18+ and the parent or lawful guardian authorized to
+                  create minimal child scheduling profiles (first name and age group only).
+                </span>
+              </label>
+              {errors.parentalAuthority ? (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-[#B83B28]">
+                  {errors.parentalAuthority}
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
 

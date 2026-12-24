@@ -1,31 +1,17 @@
 import { headers } from "next/headers";
+import { resolveTrustedOrigin } from "@/lib/auth/trusted-origin";
+
+export { resolveTrustedOrigin, type ResolveTrustedOriginInput } from "@/lib/auth/trusted-origin";
 
 /**
- * Resolves the trusted request origin from server headers so email verification
- * and recovery links always return to the active deployment host.
+ * Resolves the trusted application origin for authentication redirects and
+ * links, refusing arbitrary request-supplied host headers.
  */
 export async function getRequestOrigin(): Promise<string> {
   const headerStore = await headers();
-  const forwardedHost = headerStore.get("x-forwarded-host");
-  const host = forwardedHost || headerStore.get("host");
-
-  if (!host) {
-    return "http://localhost:3000";
-  }
-
-  const cleanHost = host.split(",")[0]?.trim() ?? "localhost:3000";
-  const forwardedProto = headerStore.get("x-forwarded-proto");
-  const isLocal =
-    cleanHost.startsWith("localhost") ||
-    cleanHost.startsWith("127.0.0.1") ||
-    cleanHost.startsWith("[::1]");
-
-  const protocol =
-    forwardedProto === "https" || forwardedProto === "http"
-      ? forwardedProto
-      : isLocal
-        ? "http"
-        : "https";
-
-  return `${protocol}://${cleanHost}`;
+  return resolveTrustedOrigin({
+    forwardedHost: headerStore.get("x-forwarded-host"),
+    host: headerStore.get("host"),
+    forwardedProto: headerStore.get("x-forwarded-proto"),
+  });
 }

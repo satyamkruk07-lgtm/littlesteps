@@ -46,7 +46,7 @@ export async function resolveUserAuthContext(
       true,
   );
 
-  const [adminResult, profileResult, providerResult] = await Promise.all([
+  const [adminResult, profileResult, providerResult, parentApprovalRes] = await Promise.all([
     supabase
       .from("admin_users")
       .select("is_active")
@@ -65,6 +65,11 @@ export async function resolveUserAuthContext(
       )
       .eq("user_id", userId)
       .maybeSingle<ProviderProfileRecord>(),
+    supabase
+      .from("profiles")
+      .select("parent_approval_status, parent_approved_at, parent_rejection_reason")
+      .eq("id", userId)
+      .maybeSingle(),
   ]);
 
   let schemaStatus: SchemaResolutionStatus = "ready";
@@ -79,7 +84,21 @@ export async function resolveUserAuthContext(
   }
 
   const isAdmin = !adminResult.error && adminResult.data?.is_active === true;
-  const profile = !profileResult.error ? profileResult.data : null;
+  const rawProfile = !profileResult.error ? profileResult.data : null;
+  const approvalMeta =
+    !parentApprovalRes.error && parentApprovalRes.data ? parentApprovalRes.data : null;
+  const profile = rawProfile
+    ? {
+        ...rawProfile,
+        ...(approvalMeta
+          ? {
+              parent_approval_status: approvalMeta.parent_approval_status,
+              parent_approved_at: approvalMeta.parent_approved_at,
+              parent_rejection_reason: approvalMeta.parent_rejection_reason,
+            }
+          : {}),
+      }
+    : null;
   const providerProfile = !providerResult.error ? providerResult.data : null;
 
   let role: ResolvedRole = "unassigned";

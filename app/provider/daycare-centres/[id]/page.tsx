@@ -9,6 +9,8 @@ import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
 import { VerificationBadge } from "@/components/provider/VerificationBadge";
 import { CenterForm } from "@/features/provider/components/CenterForm";
 import { getProviderCenterById } from "@/features/provider/queries";
+import { ProviderCenterTaxonomyCard } from "@/features/taxonomy/components/ProviderCenterTaxonomyCard";
+import { getProviderCenterTaxonomy } from "@/features/taxonomy/queries";
 import { requireRole } from "@/lib/auth/require-role";
 
 export const metadata: Metadata = {
@@ -29,7 +31,10 @@ async function EditCentreContent({
   const provider = ctx.providerProfile;
   if (!provider) notFound();
 
-  const res = await getProviderCenterById(routeParams.id, provider.id);
+  const [res, taxData] = await Promise.all([
+    getProviderCenterById(routeParams.id, provider.id),
+    getProviderCenterTaxonomy(routeParams.id),
+  ]);
   if (res.error) return <ErrorState message={res.error} retryHref="/provider/daycare-centres" />;
   if (!res.data) notFound();
 
@@ -67,6 +72,15 @@ async function EditCentreContent({
         mode="edit"
         providerVerificationStatus={provider.verification_status}
         initialCenter={res.data}
+      />
+
+      <ProviderCenterTaxonomyCard
+        centerId={res.data.id}
+        schemaReady={taxData.schemaReady}
+        categories={taxData.categories}
+        ageGroups={taxData.ageGroups}
+        selectedCategoryIds={taxData.selectedCategoryIds}
+        selectedAgeGroupIds={taxData.selectedAgeGroupIds}
       />
     </div>
   );

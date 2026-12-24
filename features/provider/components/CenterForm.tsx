@@ -12,6 +12,7 @@ import {
   type ProviderActionState,
 } from "@/features/provider/actions";
 import { slugifyCenterName } from "@/lib/provider/format";
+import { resolveLocationQuery } from "@/lib/location/geo";
 import { validateDaycareCenterInput } from "@/lib/provider/validation";
 import type { VerificationStatus } from "@/types/auth";
 import type { DaycareCenterSummary } from "@/types/parent";
@@ -35,6 +36,17 @@ export function CenterForm({
   const [name, setName] = useState(initialCenter?.name ?? "");
   const [slug, setSlug] = useState(initialCenter?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(mode === "edit");
+  const [cityInput, setCityInput] = useState(initialCenter?.city ?? "");
+  const [latitudeInput, setLatitudeInput] = useState(
+    initialCenter?.latitude !== null && initialCenter?.latitude !== undefined
+      ? String(initialCenter.latitude)
+      : "",
+  );
+  const [longitudeInput, setLongitudeInput] = useState(
+    initialCenter?.longitude !== null && initialCenter?.longitude !== undefined
+      ? String(initialCenter.longitude)
+      : "",
+  );
   const [clientErrors, setClientErrors] = useState<
     Record<string, string | undefined>
   >({});
@@ -78,9 +90,19 @@ export function CenterForm({
             state: fd.get("state"),
             postalCode: fd.get("postalCode"),
             country: fd.get("country"),
+            latitude: fd.get("latitude"),
+            longitude: fd.get("longitude"),
             contactPhone: fd.get("contactPhone"),
             contactEmail: fd.get("contactEmail"),
             is247: fd.get("is247"),
+            offersDayCare: fd.get("offersDayCare") ?? "false",
+            offersNightCare: fd.get("offersNightCare"),
+            offersEmergencyCare: fd.get("offersEmergencyCare"),
+            dayStartTime: fd.get("dayStartTime"),
+            dayEndTime: fd.get("dayEndTime"),
+            nightStartTime: fd.get("nightStartTime"),
+            nightEndTime: fd.get("nightEndTime"),
+            emergencyContactNote: fd.get("emergencyContactNote"),
             minAgeMonths: fd.get("minAgeMonths"),
             maxAgeMonths: fd.get("maxAgeMonths"),
             totalCapacity: fd.get("totalCapacity"),
@@ -200,6 +222,22 @@ export function CenterForm({
             placeholder="Describe daily routines, outdoor spaces, and facilities…"
             className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm text-foreground"
           />
+          <p className="mt-1 text-[11px] text-foreground-muted">
+            Public descriptions require administrator approval before appearing to families.
+            Editing a description keeps any previously approved public text unchanged until
+            the update is approved. Never include personal phone numbers, emails, or child details.
+          </p>
+          {initialCenter?.description_moderation_status ? (
+            <p className="mt-1 font-mono text-[11px] text-foreground-muted">
+              Description moderation status:{" "}
+              <strong className="text-foreground">
+                {initialCenter.description_moderation_status}
+              </strong>
+              {initialCenter.description_rejection_reason
+                ? ` — ${initialCenter.description_rejection_reason}`
+                : ""}
+            </p>
+          ) : null}
           {errors.description ? (
             <p role="alert" className="mt-1 text-xs font-medium text-[#B83B28]">
               {errors.description}
@@ -252,7 +290,8 @@ export function CenterForm({
               name="city"
               type="text"
               required
-              defaultValue={initialCenter?.city ?? ""}
+              value={cityInput}
+              onChange={(e) => setCityInput(e.target.value)}
               className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm text-foreground"
             />
             {errors.city ? (
@@ -312,6 +351,69 @@ export function CenterForm({
               className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm text-foreground"
             />
           </div>
+        </div>
+
+        <div className="grid gap-4 rounded-2xl border border-foreground/8 bg-surface/55 p-4 sm:grid-cols-12 sm:items-end">
+          <div className="sm:col-span-4">
+            <label htmlFor="center-lat" className="block text-xs font-semibold text-foreground">
+              Latitude <span className="font-normal text-foreground-muted">(optional, protected)</span>
+            </label>
+            <input
+              id="center-lat"
+              name="latitude"
+              type="text"
+              inputMode="decimal"
+              value={latitudeInput}
+              onChange={(e) => setLatitudeInput(e.target.value)}
+              placeholder="e.g. 12.9716"
+              className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2 text-sm text-foreground"
+            />
+            {errors.latitude ? (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#B83B28]">
+                {errors.latitude}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="sm:col-span-4">
+            <label htmlFor="center-lng" className="block text-xs font-semibold text-foreground">
+              Longitude <span className="font-normal text-foreground-muted">(optional, protected)</span>
+            </label>
+            <input
+              id="center-lng"
+              name="longitude"
+              type="text"
+              inputMode="decimal"
+              value={longitudeInput}
+              onChange={(e) => setLongitudeInput(e.target.value)}
+              placeholder="e.g. 77.5946"
+              className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2 text-sm text-foreground"
+            />
+            {errors.longitude ? (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#B83B28]">
+                {errors.longitude}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="sm:col-span-4">
+            <button
+              type="button"
+              onClick={() => {
+                const match = resolveLocationQuery(cityInput);
+                if (match) {
+                  setLatitudeInput(String(match.lat));
+                  setLongitudeInput(String(match.lng));
+                }
+              }}
+              className="w-full rounded-full border border-foreground/15 bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
+            >
+              Auto-Fill City Coordinates
+            </button>
+          </div>
+          <p className="text-[11px] text-foreground-muted sm:col-span-12">
+            Used strictly server-side for radius distance searches. Public maps display only a rounded neighborhood grid (~1.1 km).
+          </p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -416,7 +518,108 @@ export function CenterForm({
         </div>
 
         <div className="space-y-3 rounded-2xl border border-foreground/10 bg-surface/65 p-4">
-          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground">
+          <p className="text-xs font-bold tracking-wider text-foreground uppercase">
+            Service Timing Modes &amp; Emergency Eligibility
+          </p>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-foreground/10 bg-background px-3 py-2 text-xs font-semibold text-foreground">
+              <input
+                type="checkbox"
+                name="offersDayCare"
+                defaultChecked={initialCenter?.offers_day_care ?? true}
+                className="h-4 w-4 rounded border-foreground/25 accent-foreground"
+              />
+              Day Care Service
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-foreground/10 bg-background px-3 py-2 text-xs font-semibold text-foreground">
+              <input
+                type="checkbox"
+                name="offersNightCare"
+                defaultChecked={initialCenter?.offers_night_care ?? false}
+                className="h-4 w-4 rounded border-foreground/25 accent-foreground"
+              />
+              Night / Overnight Care
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-foreground/10 bg-background px-3 py-2 text-xs font-semibold text-foreground">
+              <input
+                type="checkbox"
+                name="offersEmergencyCare"
+                defaultChecked={initialCenter?.offers_emergency_care ?? false}
+                className="h-4 w-4 rounded border-foreground/25 accent-foreground"
+              />
+              Emergency Care Enabled
+            </label>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div>
+              <label className="block text-[11px] font-semibold text-foreground-muted">
+                Day start
+              </label>
+              <input
+                type="time"
+                name="dayStartTime"
+                defaultValue={(initialCenter?.day_start_time ?? "07:00").slice(0, 5)}
+                className="mt-1 w-full rounded-lg border border-foreground/15 bg-background px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-foreground-muted">
+                Day end
+              </label>
+              <input
+                type="time"
+                name="dayEndTime"
+                defaultValue={(initialCenter?.day_end_time ?? "19:00").slice(0, 5)}
+                className="mt-1 w-full rounded-lg border border-foreground/15 bg-background px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-foreground-muted">
+                Night start
+              </label>
+              <input
+                type="time"
+                name="nightStartTime"
+                defaultValue={(initialCenter?.night_start_time ?? "19:00").slice(0, 5)}
+                className="mt-1 w-full rounded-lg border border-foreground/15 bg-background px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-foreground-muted">
+                Night end
+              </label>
+              <input
+                type="time"
+                name="nightEndTime"
+                defaultValue={(initialCenter?.night_end_time ?? "07:00").slice(0, 5)}
+                className="mt-1 w-full rounded-lg border border-foreground/15 bg-background px-2.5 py-1.5 text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-foreground-muted">
+              Emergency intake protocol / contact note{" "}
+              <span className="font-normal">(required if Emergency Care enabled without phone)</span>
+            </label>
+            <input
+              type="text"
+              name="emergencyContactNote"
+              maxLength={200}
+              defaultValue={initialCenter?.emergency_contact_note ?? ""}
+              placeholder="e.g., On-call nurse intake desk available within 30 mins notice"
+              className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-xs text-foreground"
+            />
+            {errors.offersEmergencyCare ? (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#B83B28]">
+                {errors.offersEmergencyCare}
+              </p>
+            ) : null}
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 pt-1 text-sm font-medium text-foreground">
             <input
               type="checkbox"
               name="is247"

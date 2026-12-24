@@ -173,6 +173,10 @@ export function ReviewsManager({
                 placeholder="How was the care environment, communication, and routine?"
                 className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm text-foreground"
               />
+              <p className="mt-1 text-[11px] text-foreground-muted">
+                All submitted reviews remain private until approved by an administrator.
+                Do not include child full names, phone numbers, email addresses, or street addresses.
+              </p>
             </div>
 
             <button
@@ -238,6 +242,7 @@ export function ReviewsManager({
               rows={3}
               maxLength={1500}
               defaultValue={editingReview.comment ?? ""}
+              aria-label="Edit review comment"
               className="w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm text-foreground"
             />
             <div className="flex flex-wrap gap-2">
@@ -289,10 +294,18 @@ export function ReviewsManager({
                         className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
                           rev.is_published
                             ? "border-[#9CD5BE] bg-mint-soft/80 text-[#1E543E]"
-                            : "border-[#EAD389] bg-sun-soft text-[#6F5512]"
+                            : rev.moderation_status === "rejected"
+                              ? "border-[#E8B2A7] bg-[#FFF0EC] text-[#8A2C1D]"
+                              : "border-[#EAD389] bg-sun-soft text-[#6F5512]"
                         }`}
                       >
-                        {rev.is_published ? "Published" : "Under Moderation"}
+                        {rev.is_published
+                          ? "Published"
+                          : rev.moderation_status === "changes_requested"
+                            ? "Changes Requested"
+                            : rev.moderation_status === "rejected"
+                              ? "Rejected"
+                              : "Pending Moderation"}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-center gap-0.5 text-[#D89B1E]">
@@ -337,6 +350,13 @@ export function ReviewsManager({
                     No written comment added.
                   </p>
                 )}
+
+                {rev.moderation_notes ? (
+                  <p className="mt-2.5 rounded-xl border border-[#EAD389]/70 bg-sun-soft/60 px-3 py-2 text-xs text-[#6F5512]">
+                    <strong className="font-semibold">Moderation note:</strong>{" "}
+                    {rev.moderation_notes}
+                  </p>
+                ) : null}
               </article>
             ))}
           </div>

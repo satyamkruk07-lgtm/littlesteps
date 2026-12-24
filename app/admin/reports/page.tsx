@@ -8,7 +8,8 @@ import {
 import { ErrorState } from "@/components/parent/ErrorState";
 import { LoadingState } from "@/components/parent/LoadingState";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
-import { getAdminReportsData } from "@/features/admin/queries";
+import { AdminKpiAnalyticsSection } from "@/features/admin/components/AdminKpiAnalyticsSection";
+import { getAdminKpiAnalyticsData, getAdminReportsData } from "@/features/admin/queries";
 import { requireRole } from "@/lib/auth/require-role";
 import {
   BOOKING_STATUS_META,
@@ -50,10 +51,24 @@ const SUB_COLORS: Record<SubscriptionStatus, string> = {
   expired: "bg-foreground/20",
 };
 
-async function AdminReportsContent() {
+async function AdminReportsContent({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await io();
-  await requireRole(["admin"], { nextPath: "/admin/reports" });
-  const res = await getAdminReportsData();
+  const [, params] = await Promise.all([
+    requireRole(["admin"], { nextPath: "/admin/reports" }),
+    searchParams,
+  ]);
+  const startDate = typeof params.startDate === "string" ? params.startDate : undefined;
+  const endDate = typeof params.endDate === "string" ? params.endDate : undefined;
+  const city = typeof params.city === "string" ? params.city : undefined;
+
+  const [res, kpiRes] = await Promise.all([
+    getAdminReportsData(),
+    getAdminKpiAnalyticsData({ startDate, endDate, city }),
+  ]);
   const data = res.data;
 
   return (
@@ -62,7 +77,13 @@ async function AdminReportsContent() {
         eyebrow="System Analytics"
         title="Reports &"
         accentWord="Analytics"
-        description="Real-time aggregations computed from live PostgreSQL records across a rolling 6-month window. No placeholder numbers or synthetic history are used."
+        description="Real-time aggregations computed from live PostgreSQL records across a rolling window and customizable date range. Zero PII is included in reports or CSV exports."
+      />
+
+      <AdminKpiAnalyticsSection
+        analytics={kpiRes.analytics}
+        availableCities={kpiRes.availableCities}
+        usingPreMigrationFallback={kpiRes.usingFallback}
       />
 
       {res.error ? <ErrorState message={res.error} /> : null}
@@ -179,10 +200,14 @@ async function AdminReportsContent() {
   );
 }
 
-export default function AdminReportsPage() {
+export default function AdminReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <Suspense fallback={<LoadingState cards={3} />}>
-      <AdminReportsContent />
+      <AdminReportsContent searchParams={searchParams} />
     </Suspense>
   );
 }

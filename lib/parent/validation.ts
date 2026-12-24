@@ -1,4 +1,9 @@
 import { normalizeText, type FieldErrors, type ValidationResult } from "@/lib/auth/validation";
+import { validateAvatarUrlStrict } from "@/lib/security/avatar-url";
+import {
+  GENERIC_PUBLIC_TEXT_PII_ERROR,
+  scanPublicTextForPii,
+} from "@/lib/security/pii-detection";
 import type { AgeGroup, BookingType } from "@/types/parent";
 
 export const VALID_AGE_GROUPS: readonly AgeGroup[] = [
@@ -29,19 +34,7 @@ export interface ParentProfileExtendedInput {
 const PHONE_PATTERN = /^\+?[0-9\s\-()]{7,20}$/;
 
 export function validateAvatarUrl(raw: string): string | null {
-  if (!raw) return null;
-  if (raw.length > 500) {
-    return "Avatar URL must be 500 characters or fewer.";
-  }
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== "https:") {
-      return "Avatar URL must start with https://.";
-    }
-    return null;
-  } catch {
-    return "Please enter a valid HTTPS image URL.";
-  }
+  return validateAvatarUrlStrict(raw);
 }
 
 export function validateParentProfileExtended(raw: {
@@ -347,6 +340,8 @@ export function validateReviewInput(raw: {
 
   if (comment && comment.length > 1500) {
     fieldErrors.comment = "Review comment must be 1500 characters or fewer.";
+  } else if (comment && scanPublicTextForPii(comment).hasPotentialPii) {
+    fieldErrors.comment = GENERIC_PUBLIC_TEXT_PII_ERROR;
   }
 
   if (Object.keys(fieldErrors).length > 0) {

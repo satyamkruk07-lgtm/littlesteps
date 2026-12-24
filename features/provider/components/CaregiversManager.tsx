@@ -196,7 +196,7 @@ export function CaregiversManager({
               />
             </div>
           </div>
-          <div>
+          <div className="space-y-1">
             <label className="block text-xs font-semibold text-foreground">Bio (optional)</label>
             <textarea
               name="bio"
@@ -204,6 +204,10 @@ export function CaregiversManager({
               maxLength={800}
               className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2 text-sm"
             />
+            <p className="text-[11px] text-foreground-muted">
+              Caregiver profiles and bios become publicly visible only after administrator
+              background verification and bio approval. Never include phone numbers, emails, or home addresses.
+            </p>
           </div>
           <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
             <input type="checkbox" name="isActive" defaultChecked className="h-4 w-4 accent-foreground" />
@@ -307,6 +311,7 @@ export function CaregiversManager({
             rows={2}
             maxLength={800}
             defaultValue={editing.bio ?? ""}
+            aria-label="Caregiver bio"
             className="w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2 text-sm"
           />
           <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
@@ -393,7 +398,25 @@ export function CaregiversManager({
                     BG check pending admin
                   </span>
                 )}
+                {cg.bio_moderation_status ? (
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      cg.bio_moderation_status === "approved"
+                        ? "bg-mint-soft/60 text-[#1E543E]"
+                        : cg.bio_moderation_status === "rejected"
+                          ? "bg-[#FFF0EC] text-[#8A2C1D]"
+                          : "bg-sun-soft text-[#6F5512]"
+                    }`}
+                  >
+                    Bio: {cg.bio_moderation_status}
+                  </span>
+                ) : null}
               </div>
+              {cg.bio_rejection_reason ? (
+                <p className="mt-2 rounded-xl bg-[#FFF1EE] px-2.5 py-1.5 text-[11px] text-[#8A2C1D]">
+                  <strong>Bio note:</strong> {cg.bio_rejection_reason}
+                </p>
+              ) : null}
 
               <div className="mt-auto pt-4">
                 <div className="flex items-center gap-2 border-t border-foreground/8 pt-3.5">

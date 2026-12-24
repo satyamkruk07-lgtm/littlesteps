@@ -37,6 +37,9 @@ yarn-error.log*
 # local manual operator SQL scripts (may reference user emails/IDs)
 /supabase/manual/
 
+# local operator database/storage backup outputs
+/backups/
+
 # vercel
 .vercel
 

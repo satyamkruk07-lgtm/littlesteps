@@ -78,11 +78,44 @@ export function DaycareCard({ center }: DaycareCardProps) {
         </p>
 
         <div className="mt-4 flex flex-wrap gap-1.5">
+          {typeof center.approximate_km === "number" ? (
+            <span className="rounded-full border border-[#AFCDE9] bg-sky-soft/75 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#224A70]">
+              ~{center.approximate_km.toFixed(1)} km away
+            </span>
+          ) : null}
+          {center.offers_day_care !== false ? (
+            <span className="rounded-full border border-foreground/10 bg-surface px-2.5 py-0.5 text-[11px] font-medium text-foreground-muted">
+              Day Care
+            </span>
+          ) : null}
+          {center.offers_night_care ? (
+            <span className="rounded-full border border-[#C6BBE8] bg-lavender-soft/65 px-2.5 py-0.5 text-[11px] font-medium text-[#463675]">
+              Night Care
+            </span>
+          ) : null}
+          {center.offers_emergency_care ? (
+            <span className="rounded-full border border-[#E8B2A7] bg-peach-soft/75 px-2.5 py-0.5 text-[11px] font-semibold text-[#8A2C1D]">
+              Emergency Care
+            </span>
+          ) : null}
+          {(center.categories ?? []).slice(0, 2).map((cat) => (
+            <span
+              key={cat.slug}
+              className="rounded-full border border-[#D4C7EC] bg-lavender-soft/45 px-2.5 py-0.5 text-[11px] font-medium text-[#463675]"
+            >
+              {cat.name}
+            </span>
+          ))}
+          {(center.verified_certifications_count ?? 0) > 0 ? (
+            <span className="rounded-full border border-[#9CD5BE] bg-mint-soft/75 px-2.5 py-0.5 text-[11px] font-semibold text-[#1E543E]">
+              {center.verified_certifications_count} Safety Cert{center.verified_certifications_count === 1 ? "" : "s"}
+            </span>
+          ) : null}
           <span className="rounded-full border border-foreground/10 bg-surface px-2.5 py-0.5 text-[11px] font-medium text-foreground-muted">
             Ages {formatAgeMonthsRange(center.min_age_months, center.max_age_months)}
           </span>
           <span className="rounded-full border border-foreground/10 bg-surface px-2.5 py-0.5 text-[11px] font-medium text-foreground-muted">
-            Capacity {center.total_capacity}
+            Verified Facility
           </span>
           <span
             className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${

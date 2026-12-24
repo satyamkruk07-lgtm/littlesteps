@@ -35,6 +35,12 @@ export type VerificationStatus =
   | "rejected"
   | "suspended";
 
+export type ParentApprovalStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "suspended";
+
 export interface UserProfileRecord {
   id: string;
   role: PublicSignupRole;
@@ -42,6 +48,9 @@ export interface UserProfileRecord {
   phone: string | null;
   city: string | null;
   avatar_url: string | null;
+  parent_approval_status?: ParentApprovalStatus;
+  parent_approved_at?: string | null;
+  parent_rejection_reason?: string | null;
   created_at: string;
   updated_at: string;
 }

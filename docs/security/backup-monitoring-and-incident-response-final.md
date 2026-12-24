@@ -1,0 +1,19 @@
+# Little Steps — Backup, Monitoring & Incident Response (Final Engineering Summary)
+
+- **Workstream:** Workstream 3 — Backup, Monitoring, Audit Logging & Incident Recovery
+- **Constraints Applied:** No remote SQL execution, no paid SIEM/backup subscriptions added, no backups pushed to GitHub (`/backups/` excluded in `.gitignore`).
+
+---
+
+## Implemented Controls & Verification Status
+
+| Control Area | Deliverable / Code | Status | Notes |
+|---|---|---|---|
+| **3.1 Backup Architecture Review** | [backup-and-recovery-architecture.md](file:///c:/Users/satya/Projects/little-steps/docs/security/backup-and-recovery-architecture.md) | **PASS** *(Documented)* / **BLOCKED** *(Live Plan Verification)* | Explicitly separates what is local-scripted vs Supabase Pro PITR requirements vs Storage blob dependencies |
+| **3.2 & 3.3 Backup Scripts (DB + Storage)** | [backup-schema-inventory.ps1](file:///c:/Users/satya/Projects/little-steps/scripts/backup/backup-schema-inventory.ps1), [backup-postgres-safe.ps1](file:///c:/Users/satya/Projects/little-steps/scripts/backup/backup-postgres-safe.ps1), [backup-storage-sync.mjs](file:///c:/Users/satya/Projects/little-steps/scripts/backup/backup-storage-sync.mjs) | **PASS** *(Scripts Ready — Dry-Run Verified)* / **BLOCKED** *(Remote Activation)* | No hardcoded credentials, refuses overwrites, SHA-256 manifests, exits cleanly when credentials absent |
+| **3.4 Restore Playbook & 3.5 RPO/RTO Targets** | [disaster-recovery-playbook.md](file:///c:/Users/satya/Projects/little-steps/docs/security/disaster-recovery-playbook.md), [backup-and-recovery-architecture.md](file:///c:/Users/satya/Projects/little-steps/docs/security/backup-and-recovery-architecture.md) | **NOT TESTED / BLOCKED** | Playbook & proposed RPO/RTO targets defined; live isolated restore drill unexecuted |
+| **3.6 Signed URL Access Audit** | `public.document_access_logs` + `record_document_access_log()` (`20261224030000`), [audit-log.ts](file:///c:/Users/satya/Projects/little-steps/lib/security/audit-log.ts), wired in `adminGetDocumentSignedUrlAction` & `getProviderDocumentSignedUrlAction` | **STATIC REVIEW PASS** / **BLOCKED** *(SQL Apply)* | Captures actor ID/role, document ID, bucket, target provider, expiry (`120s`), outcome & correlation ID — never stores raw signed URLs or tokens; protected by `BEFORE UPDATE OR DELETE` append-only trigger |
+| **3.7 Security Event Logging & PII Redaction** | `public.security_event_logs` (`20261224030000`), [audit-log.ts](file:///c:/Users/satya/Projects/little-steps/lib/security/audit-log.ts) (`sanitizeSecurityMetadata`) | **PASS** *(Unit Tested)* / **BLOCKED** *(DB Persistence)* | Scrubs passwords, tokens, JWTs, raw signed URLs, and personal text keys; hashes actor UUIDs (`sha256` 16-char prefix) |
+| **3.8 Anomaly Detection Rules** | [anomaly-detection.ts](file:///c:/Users/satya/Projects/little-steps/lib/security/anomaly-detection.ts) | **PASS** *(Unit Tested)* / **BLOCKED** *(External Sink)* | Evaluates threshold rules (`auth_failed`, `rate_limit_blocked`, `payment_abuse_blocked`, `signed_url_denied`, `inactive_admin_blocked`, `host_validation_rejected`); real-time alerts require external log webhook / SIEM hookup |
+| **3.9 Centralized Logging / WORM Architecture** | `SECURITY_LOG_WEBHOOK_URL` interface + [audit-log.ts](file:///c:/Users/satya/Projects/little-steps/lib/security/audit-log.ts) | **NOT TESTED / BLOCKED** | External log sink & 180-day WORM/NTP retention require owner provider setup (not falsely claimed active) |
+| **3.10 & 3.11 Incident Response Plan & Tabletop** | [incident-response-plan.md](file:///c:/Users/satya/Projects/little-steps/docs/security/incident-response-plan.md) | **PASS** *(Documented & Walked Through)* | Covers all 8 required scenarios + synthetic caregiver document signed-URL tabletop exercise |

@@ -1,5 +1,12 @@
 import "server-only";
 import { io } from "next/cache";
+import {
+  computeConversionRatePercent,
+  computeSubscriptionAdoptionPercent,
+  computeUtilizationPercent,
+  normalizeDateWindow,
+  type AdminKpiAnalytics,
+} from "@/lib/admin/analytics-core";
 import { createClient } from "@/lib/supabase/server";
 import { isValidUuid } from "@/lib/parent/validation";
 import type {
@@ -271,24 +278,49 @@ export async function getAdminOverviewData(): Promise<QueryResult<AdminOverviewD
 export async function getAdminUsersList(
   q?: string,
   sort: "newest" | "name" = "newest",
+  approvalStatus?: string,
 ): Promise<QueryResult<AdminUserListRow[]>> {
   const supabase = await createClient();
-  const [profilesRes, childrenRes, bookingsRes, subsRes] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, role, full_name, phone, city, avatar_url, created_at, updated_at")
-      .eq("role", "parent")
-      .order(sort === "name" ? "full_name" : "created_at", {
-        ascending: sort === "name",
-      })
-      .limit(200),
-    supabase.from("children").select("parent_id").limit(1000),
-    supabase.from("bookings").select("parent_id").limit(2000),
-    supabase.from("subscriptions").select("parent_id").limit(1000),
-  ]);
+  const [profilesRes, childrenRes, bookingsRes, subsRes, approvalColsRes] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, role, full_name, phone, city, avatar_url, created_at, updated_at")
+        .eq("role", "parent")
+        .order(sort === "name" ? "full_name" : "created_at", {
+          ascending: sort === "name",
+        })
+        .limit(200),
+      supabase.from("children").select("parent_id").limit(1000),
+      supabase.from("bookings").select("parent_id").limit(2000),
+      supabase.from("subscriptions").select("parent_id").limit(1000),
+      supabase
+        .from("profiles")
+        .select("id, parent_approval_status, parent_approved_at, parent_rejection_reason")
+        .eq("role", "parent")
+        .limit(200),
+    ]);
 
   if (profilesRes.error) {
     return { data: [], error: "Unable to load parent profiles right now." };
+  }
+
+  const approvalMap = new Map<
+    string,
+    {
+      parent_approval_status?: UserProfileRecord["parent_approval_status"];
+      parent_approved_at?: string | null;
+      parent_rejection_reason?: string | null;
+    }
+  >();
+  if (!approvalColsRes.error && Array.isArray(approvalColsRes.data)) {
+    for (const row of approvalColsRes.data) {
+      approvalMap.set(String(row.id), {
+        parent_approval_status: row.parent_approval_status,
+        parent_approved_at: row.parent_approved_at ?? null,
+        parent_rejection_reason: row.parent_rejection_reason ?? null,
+      });
+    }
   }
 
   const cMap = new Map<string, number>();
@@ -298,12 +330,22 @@ export async function getAdminUsersList(
   const sMap = new Map<string, number>();
   for (const r of subsRes.data ?? []) sMap.set(r.parent_id, (sMap.get(r.parent_id) ?? 0) + 1);
 
-  let rows: AdminUserListRow[] = ((profilesRes.data ?? []) as UserProfileRecord[]).map((p) => ({
-    ...p,
-    children_count: cMap.get(p.id) ?? 0,
-    bookings_count: bMap.get(p.id) ?? 0,
-    subscriptions_count: sMap.get(p.id) ?? 0,
-  }));
+  let rows: AdminUserListRow[] = ((profilesRes.data ?? []) as UserProfileRecord[]).map((p) => {
+    const appr = approvalMap.get(p.id);
+    return {
+      ...p,
+      parent_approval_status: appr?.parent_approval_status ?? "approved",
+      parent_approved_at: appr?.parent_approved_at ?? null,
+      parent_rejection_reason: appr?.parent_rejection_reason ?? null,
+      children_count: cMap.get(p.id) ?? 0,
+      bookings_count: bMap.get(p.id) ?? 0,
+      subscriptions_count: sMap.get(p.id) ?? 0,
+    };
+  });
+
+  if (approvalStatus && ["pending", "approved", "rejected", "suspended"].includes(approvalStatus)) {
+    rows = rows.filter((r) => (r.parent_approval_status ?? "approved") === approvalStatus);
+  }
 
   const search = q?.trim().toLowerCase() ?? "";
   if (search) {
@@ -334,29 +376,51 @@ export async function getAdminUserDetail(
   if (error) return { data: null, error: "Unable to load user account." };
   if (!profile) return { data: null, error: null };
 
-  const [childrenRes, bookingsRes, subsRes] = await Promise.all([
-    supabase
-      .from("children")
-      .select("id, parent_id, first_name, age_group, created_at, updated_at")
-      .eq("parent_id", userId)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("bookings")
-      .select(BOOKING_SELECT)
-      .eq("parent_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(100),
-    supabase
-      .from("subscriptions")
-      .select(SUBSCRIPTION_SELECT)
-      .eq("parent_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(100),
-  ]);
+  const [childrenRes, bookingsRes, subsRes, approvalColRes, approvalLogsRes] =
+    await Promise.all([
+      supabase
+        .from("children")
+        .select("id, parent_id, first_name, age_group, created_at, updated_at")
+        .eq("parent_id", userId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("bookings")
+        .select(BOOKING_SELECT)
+        .eq("parent_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("subscriptions")
+        .select(SUBSCRIPTION_SELECT)
+        .eq("parent_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("profiles")
+        .select("parent_approval_status, parent_approved_at, parent_rejection_reason")
+        .eq("id", userId)
+        .maybeSingle(),
+      supabase
+        .from("parent_approval_logs")
+        .select(
+          "id, parent_id, admin_user_id, previous_status, new_status, public_reason, internal_notes, created_at",
+        )
+        .eq("parent_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(25),
+    ]);
+
+  const appr =
+    !approvalColRes.error && approvalColRes.data ? approvalColRes.data : null;
 
   return {
     data: {
-      profile: profile as UserProfileRecord,
+      profile: {
+        ...(profile as UserProfileRecord),
+        parent_approval_status: appr?.parent_approval_status ?? "approved",
+        parent_approved_at: appr?.parent_approved_at ?? null,
+        parent_rejection_reason: appr?.parent_rejection_reason ?? null,
+      },
       isAlsoAdmin: userId === currentAdminId,
       children: (childrenRes.data ?? []) as ChildRecord[],
       bookings: ((bookingsRes.data ?? []) as unknown as Record<string, unknown>[]).map(
@@ -365,6 +429,9 @@ export async function getAdminUserDetail(
       subscriptions: ((subsRes.data ?? []) as unknown as Record<string, unknown>[]).map(
         normalizeSubscription,
       ),
+      approvalLogs: !approvalLogsRes.error
+        ? ((approvalLogsRes.data ?? []) as AdminUserDetailData["approvalLogs"])
+        : [],
     },
     error: null,
   };
@@ -467,7 +534,11 @@ export async function getAdminProviderDetail(
   if (error) return { data: null, error: "Unable to load provider profile." };
   if (!provider) return { data: null, error: null };
 
-  const [ownerRes, centersRes, docsRes] = await Promise.all([
+  const baseDocCols =
+    "id, provider_id, center_id, caregiver_id, document_type, storage_bucket, storage_path, original_filename, mime_type, file_size_bytes, verification_status, reviewed_by, reviewed_at, reviewer_notes, expires_at, created_at, updated_at";
+  const extDocCols = `${baseDocCols}, certification_category, document_number, issuing_authority, issued_at, certification_status, malware_scan_status, metadata_stripped`;
+
+  const [ownerRes, centersRes, docsInitialRes] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, role, full_name, phone, city, avatar_url, created_at, updated_at")
@@ -482,12 +553,24 @@ export async function getAdminProviderDetail(
       .order("created_at", { ascending: false }),
     supabase
       .from("provider_documents")
-      .select(
-        "id, provider_id, center_id, caregiver_id, document_type, storage_bucket, storage_path, original_filename, mime_type, file_size_bytes, verification_status, reviewed_by, reviewed_at, reviewer_notes, expires_at, created_at, updated_at",
-      )
+      .select(extDocCols)
       .eq("provider_id", provider.id)
       .order("created_at", { ascending: false }),
   ]);
+
+  let docsData = (docsInitialRes.data ?? []) as unknown as ProviderDocumentRecord[];
+  if (
+    docsInitialRes.error &&
+    (docsInitialRes.error.code === "42703" ||
+      docsInitialRes.error.message.toLowerCase().includes("column"))
+  ) {
+    const fallbackDocsRes = await supabase
+      .from("provider_documents")
+      .select(baseDocCols)
+      .eq("provider_id", provider.id)
+      .order("created_at", { ascending: false });
+    docsData = (fallbackDocsRes.data ?? []) as unknown as ProviderDocumentRecord[];
+  }
 
   const centers = (centersRes.data ?? []) as DaycareCenterSummary[];
   let caregivers: AdminCaregiverRow[] = [];
@@ -532,7 +615,7 @@ export async function getAdminProviderDetail(
       provider: provider as ProviderProfileRecord,
       ownerProfile: (ownerRes.data as UserProfileRecord | null) ?? null,
       centers,
-      documents: (docsRes.data ?? []) as ProviderDocumentRecord[],
+      documents: docsData,
       caregivers,
     },
     error: null,
@@ -541,26 +624,49 @@ export async function getAdminProviderDetail(
 
 export async function getAdminDocumentsList(
   status?: VerificationStatus | "",
+  certStatus?: string,
 ): Promise<QueryResult<AdminDocumentRow[]>> {
   const supabase = await createClient();
-  let query = supabase
-    .from("provider_documents")
-    .select(
-      `id, provider_id, center_id, caregiver_id, document_type, storage_bucket, storage_path,
+  const baseSelect = `id, provider_id, center_id, caregiver_id, document_type, storage_bucket, storage_path,
        original_filename, mime_type, file_size_bytes, verification_status, reviewed_by,
        reviewed_at, reviewer_notes, expires_at, created_at, updated_at,
        provider:provider_profiles(id, organization_name, verification_status),
        center:daycare_centers(id, name),
-       caregiver:caregivers(id, display_name)`,
-    )
-    .order("created_at", { ascending: false })
-    .limit(200);
+       caregiver:caregivers(id, display_name)`;
+  const extSelect = `id, provider_id, center_id, caregiver_id, document_type, storage_bucket, storage_path,
+       original_filename, mime_type, file_size_bytes, verification_status, reviewed_by,
+       reviewed_at, reviewer_notes, expires_at, created_at, updated_at,
+       certification_category, document_number, issuing_authority, issued_at,
+       certification_status, malware_scan_status, metadata_stripped,
+       provider:provider_profiles(id, organization_name, verification_status),
+       center:daycare_centers(id, name),
+       caregiver:caregivers(id, display_name)`;
 
-  if (status) {
-    query = query.eq("verification_status", status);
+  const buildQuery = (selectStr: string, withCertFilter: boolean) => {
+    let q = supabase
+      .from("provider_documents")
+      .select(selectStr)
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (status) {
+      q = q.eq("verification_status", status);
+    }
+    if (withCertFilter && certStatus) {
+      q = q.eq("certification_status", certStatus);
+    }
+    return q;
+  };
+
+  let { data, error } = await buildQuery(extSelect, true);
+  if (
+    error &&
+    (error.code === "42703" || error.message.toLowerCase().includes("column"))
+  ) {
+    const fallback = await buildQuery(baseSelect, false);
+    data = fallback.data;
+    error = fallback.error;
   }
 
-  const { data, error } = await query;
   if (error) {
     return { data: [], error: "Unable to load verification documents." };
   }
@@ -638,7 +744,7 @@ export async function getAdminCenterDetail(
 ): Promise<QueryResult<AdminCenterRow | null>> {
   if (!isValidUuid(centerId)) return { data: null, error: null };
   const supabase = await createClient();
-  const [centerRes, cgRes, plRes] = await Promise.all([
+  const [centerRes, cgRes, plRes, modRes] = await Promise.all([
     supabase
       .from("daycare_centers")
       .select(
@@ -657,15 +763,36 @@ export async function getAdminCenterDetail(
       .from("pricing_plans")
       .select("id", { count: "exact", head: true })
       .eq("center_id", centerId),
+    supabase
+      .from("daycare_centers")
+      .select(
+        "approved_description, description_moderation_status, description_rejection_reason",
+      )
+      .eq("id", centerId)
+      .maybeSingle(),
   ]);
 
   if (centerRes.error) return { data: null, error: "Unable to load daycare centre." };
   if (!centerRes.data) return { data: null, error: null };
 
   const row = centerRes.data as unknown as Record<string, unknown>;
+  const modData = !modRes.error && modRes.data ? modRes.data : null;
   return {
     data: {
       ...(row as unknown as Omit<AdminCenterRow, "provider" | "caregivers_count" | "plans_count">),
+      ...(modData
+        ? {
+            approved_description:
+              typeof modData.approved_description === "string"
+                ? modData.approved_description
+                : null,
+            description_moderation_status: modData.description_moderation_status,
+            description_rejection_reason:
+              typeof modData.description_rejection_reason === "string"
+                ? modData.description_rejection_reason
+                : null,
+          }
+        : {}),
       provider: unwrap(row.provider as AdminCenterRow["provider"] | AdminCenterRow["provider"][]),
       caregivers_count: cgRes.count ?? 0,
       plans_count: plRes.count ?? 0,
@@ -691,15 +818,47 @@ export async function getAdminCaregiversList(
   if (bgFilter === "checked") query = query.eq("is_background_checked", true);
   if (bgFilter === "unchecked") query = query.eq("is_background_checked", false);
 
-  const { data, error } = await query;
+  const [cgRes, modRes] = await Promise.all([
+    query,
+    supabase
+      .from("caregivers")
+      .select(
+        "id, approved_bio, bio_moderation_status, bio_rejection_reason, bg_verified_by, bg_verified_at",
+      )
+      .limit(200),
+  ]);
+  const { data, error } = cgRes;
   if (error) return { data: [], error: "Unable to load caregivers." };
+
+  const modMap = new Map<string, Record<string, unknown>>();
+  if (!modRes.error && Array.isArray(modRes.data)) {
+    for (const m of modRes.data as Array<Record<string, unknown>>) {
+      modMap.set(String(m.id), m);
+    }
+  }
 
   const rows: AdminCaregiverRow[] = (
     (data ?? []) as unknown as Record<string, unknown>[]
   ).map((row) => {
     const rc = unwrap(row.center as Record<string, unknown> | Record<string, unknown>[] | null);
+    const mod = modMap.get(String(row.id));
     return {
       ...(row as unknown as Omit<AdminCaregiverRow, "center">),
+      ...(mod
+        ? {
+            approved_bio:
+              typeof mod.approved_bio === "string" ? mod.approved_bio : null,
+            bio_moderation_status: mod.bio_moderation_status as AdminCaregiverRow["bio_moderation_status"],
+            bio_rejection_reason:
+              typeof mod.bio_rejection_reason === "string"
+                ? mod.bio_rejection_reason
+                : null,
+            bg_verified_by:
+              typeof mod.bg_verified_by === "string" ? mod.bg_verified_by : null,
+            bg_verified_at:
+              typeof mod.bg_verified_at === "string" ? mod.bg_verified_at : null,
+          }
+        : {}),
       center: rc
         ? {
             id: String(rc.id),
@@ -979,11 +1138,38 @@ export async function getAdminReviewsList(
   if (publishedFilter === "published") query = query.eq("is_published", true);
   if (publishedFilter === "moderated") query = query.eq("is_published", false);
 
-  const { data, error } = await query;
+  const [revRes, modRes] = await Promise.all([
+    query,
+    supabase
+      .from("reviews")
+      .select("id, moderation_status, moderation_notes, moderated_at")
+      .limit(200),
+  ]);
+  const { data, error } = revRes;
   if (error) return { data: [], error: "Unable to load reviews." };
 
+  const modMap = new Map<string, Record<string, unknown>>();
+  if (!modRes.error && Array.isArray(modRes.data)) {
+    for (const m of modRes.data as Array<Record<string, unknown>>) {
+      modMap.set(String(m.id), m);
+    }
+  }
+
   return {
-    data: ((data ?? []) as unknown as Record<string, unknown>[]).map(normalizeReview),
+    data: ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+      const base = normalizeReview(row);
+      const mod = modMap.get(base.id);
+      return mod
+        ? {
+            ...base,
+            moderation_status: mod.moderation_status as AdminReviewRow["moderation_status"],
+            moderation_notes:
+              typeof mod.moderation_notes === "string" ? mod.moderation_notes : null,
+            moderated_at:
+              typeof mod.moderated_at === "string" ? mod.moderated_at : null,
+          }
+        : base;
+    }),
     error: null,
   };
 }
@@ -1392,5 +1578,202 @@ export async function getAdminPaymentDetail(
   return {
     data: normalizeAdminPaymentRow(data as unknown as Record<string, unknown>),
     error: null,
+  };
+}
+
+export async function getAdminKpiAnalyticsData(options?: {
+  startDate?: string | null;
+  endDate?: string | null;
+  city?: string | null;
+}): Promise<{
+  analytics: AdminKpiAnalytics;
+  availableCities: string[];
+  usingFallback: boolean;
+}> {
+  await io();
+  const supabase = await createClient();
+  const { startDate, endDate } = normalizeDateWindow(
+    options?.startDate,
+    options?.endDate,
+  );
+  const cityFilter = options?.city?.trim() ? options.city.trim().toLowerCase() : null;
+
+  const [rpcRes, citiesRes] = await Promise.all([
+    supabase.rpc("get_admin_kpi_analytics", {
+      p_start_date: startDate,
+      p_end_date: endDate,
+      p_city: cityFilter,
+    }),
+    supabase.from("daycare_centers").select("city").limit(500),
+  ]);
+
+  const availableCities = Array.from(
+    new Set(
+      ((citiesRes.data ?? []) as Array<{ city: string | null }>)
+        .map((c) => c.city?.trim() ?? "")
+        .filter(Boolean),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+
+  if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === "object") {
+    return {
+      analytics: rpcRes.data as AdminKpiAnalytics,
+      availableCities,
+      usingFallback: false,
+    };
+  }
+
+  // Safe pre-migration fallback computed from live base tables (zero PII)
+  const startIso = `${startDate}T00:00:00.000Z`;
+  const endDt = new Date(`${endDate}T00:00:00.000Z`);
+  endDt.setUTCDate(endDt.getUTCDate() + 1);
+  const endIso = endDt.toISOString();
+
+  const [profilesRes, providersRes, centersRes, bookingsRes, subsRes, slotsRes, reviewsRes, cgRes, paymentsRes] =
+    await Promise.all([
+      supabase.from("profiles").select("role, created_at").limit(3000),
+      supabase.from("provider_profiles").select("verification_status, created_at").limit(2000),
+      supabase.from("daycare_centers").select("id, city, is_published").limit(2000),
+      supabase.from("bookings").select("center_id, status, created_at").limit(3000),
+      supabase.from("subscriptions").select("center_id, parent_id, status").limit(2000),
+      supabase.from("availability_slots").select("center_id, capacity, booked_count, starts_at, is_active").limit(3000),
+      supabase.from("reviews").select("center_id, rating, is_published").limit(2000),
+      supabase.from("caregivers").select("is_background_checked, is_active").limit(2000),
+      supabase.from("payments").select("payment_status, created_at").limit(3000),
+    ]);
+
+  const centersAll = (centersRes.data ?? []) as Array<{ id: string; city: string; is_published: boolean }>;
+  const centerCityMap = new Map<string, string>();
+  const filteredCenterIds = new Set<string>();
+  const cityCounts = new Map<string, { total: number; published: number }>();
+
+  for (const c of centersAll) {
+    const cityName = c.city?.trim() || "Unknown";
+    centerCityMap.set(c.id, cityName.toLowerCase());
+    if (!cityFilter || cityName.toLowerCase() === cityFilter) {
+      filteredCenterIds.add(c.id);
+      const cur = cityCounts.get(cityName) ?? { total: 0, published: 0 };
+      cur.total += 1;
+      if (c.is_published) cur.published += 1;
+      cityCounts.set(cityName, cur);
+    }
+  }
+
+  const profiles = (profilesRes.data ?? []) as Array<{ role: string; created_at: string }>;
+  const parentProfiles = profiles.filter((p) => p.role === "parent");
+  const providerProfiles = profiles.filter((p) => p.role === "provider");
+
+  const providers = (providersRes.data ?? []) as Array<{ verification_status: string; created_at: string }>;
+  const bookingsInWindow = ((bookingsRes.data ?? []) as Array<{ center_id: string; status: string; created_at: string }>)
+    .filter(
+      (b) =>
+        b.created_at >= startIso &&
+        b.created_at < endIso &&
+        (!cityFilter || filteredCenterIds.has(b.center_id)),
+    );
+
+  const requested = bookingsInWindow.filter((b) => b.status === "requested").length;
+  const accepted = bookingsInWindow.filter((b) => b.status === "accepted").length;
+  const completed = bookingsInWindow.filter((b) => b.status === "completed").length;
+  const rejected = bookingsInWindow.filter((b) => b.status === "rejected").length;
+  const cancelled = bookingsInWindow.filter((b) => b.status === "cancelled").length;
+
+  const subsActive = ((subsRes.data ?? []) as Array<{ center_id: string; parent_id: string; status: string }>)
+    .filter((s) => s.status === "active" && (!cityFilter || filteredCenterIds.has(s.center_id)));
+  const activeSubParents = new Set(subsActive.map((s) => s.parent_id)).size;
+
+  const activeSlots = ((slotsRes.data ?? []) as Array<{ center_id: string; capacity: number; booked_count: number; starts_at: string; is_active: boolean }>)
+    .filter(
+      (sl) =>
+        sl.is_active &&
+        sl.starts_at >= startIso &&
+        sl.starts_at < endIso &&
+        (!cityFilter || filteredCenterIds.has(sl.center_id)),
+    );
+  const totalCapacity = activeSlots.reduce((s, x) => s + Number(x.capacity || 0), 0);
+  const totalBooked = activeSlots.reduce((s, x) => s + Number(x.booked_count || 0), 0);
+
+  const publishedReviews = ((reviewsRes.data ?? []) as Array<{ center_id: string; rating: number; is_published: boolean }>)
+    .filter((r) => r.is_published && (!cityFilter || filteredCenterIds.has(r.center_id)));
+  const avgRating =
+    publishedReviews.length > 0
+      ? Math.round(
+          (publishedReviews.reduce((sum, r) => sum + r.rating, 0) / publishedReviews.length) * 100,
+        ) / 100
+      : 0;
+
+  const paymentsWindow = !paymentsRes.error
+    ? ((paymentsRes.data ?? []) as Array<{ payment_status: string; created_at: string }>).filter(
+        (p) => p.created_at >= startIso && p.created_at < endIso,
+      )
+    : [];
+
+  return {
+    analytics: {
+      window: { startDate, endDate, cityFilter },
+      users: {
+        totalParents: parentProfiles.length,
+        totalProviders: providerProfiles.length,
+        totalRegistered: profiles.length,
+        approvedParents: parentProfiles.length,
+        pendingParents: 0,
+        periodNewParents: parentProfiles.filter((p) => p.created_at >= startIso && p.created_at < endIso).length,
+        periodNewProviders: providerProfiles.filter((p) => p.created_at >= startIso && p.created_at < endIso).length,
+      },
+      providers: {
+        verified: providers.filter((p) => p.verification_status === "approved").length,
+        pending: providers.filter((p) => p.verification_status === "pending" || p.verification_status === "under_review").length,
+        rejected: providers.filter((p) => p.verification_status === "rejected" || p.verification_status === "suspended").length,
+        periodApplications: providers.filter((p) => p.created_at >= startIso && p.created_at < endIso).length,
+      },
+      centers: {
+        published: Array.from(cityCounts.values()).reduce((s, x) => s + x.published, 0),
+        pending: Array.from(cityCounts.values()).reduce((s, x) => s + (x.total - x.published), 0),
+        total: Array.from(cityCounts.values()).reduce((s, x) => s + x.total, 0),
+        cityDistribution: Array.from(cityCounts.entries())
+          .map(([city, counts]) => ({ city, total: counts.total, published: counts.published }))
+          .sort((a, b) => b.total - a.total)
+          .slice(0, 25),
+      },
+      bookings: {
+        totalInPeriod: bookingsInWindow.length,
+        requested,
+        accepted,
+        completed,
+        rejected,
+        cancelled,
+        conversionRatePercent: computeConversionRatePercent(accepted + completed, bookingsInWindow.length),
+      },
+      subscriptions: {
+        activeSubscriptions: subsActive.length,
+        adoptionRatePercent: computeSubscriptionAdoptionPercent(activeSubParents, parentProfiles.length),
+      },
+      utilization: {
+        totalCapacity,
+        totalBooked,
+        averageUtilizationPercent: computeUtilizationPercent(totalBooked, totalCapacity),
+      },
+      satisfaction: {
+        publishedReviews: publishedReviews.length,
+        averageRating: avgRating,
+      },
+      operations: {
+        pendingDisputes: 0,
+        resolvedDisputes: 0,
+        expiringCertifications30d: 0,
+        pendingCaregiverVerifications: ((cgRes.data ?? []) as Array<{ is_background_checked: boolean; is_active: boolean }>).filter(
+          (cg) => cg.is_active && !cg.is_background_checked,
+        ).length,
+      },
+      demoPayments: {
+        isDemoOnly: true,
+        totalTransactions: paymentsWindow.length,
+        successfulCount: paymentsWindow.filter((p) => p.payment_status === "successful").length,
+        failedCount: paymentsWindow.filter((p) => p.payment_status === "failed").length,
+        cancelledCount: paymentsWindow.filter((p) => p.payment_status === "cancelled").length,
+      },
+    },
+    availableCities,
+    usingFallback: true,
   };
 }

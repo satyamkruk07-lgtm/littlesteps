@@ -39,8 +39,16 @@ async function AdminDocumentsContent({
   const activeStatus = TABS.some((t) => t.key === rawStatus)
     ? (rawStatus as "" | VerificationStatus)
     : "";
+  const rawCert = typeof params.cert === "string" ? params.cert : "";
+  const activeCert =
+    rawCert === "verified" ||
+    rawCert === "resubmission_required" ||
+    rawCert === "expired" ||
+    rawCert === "pending"
+      ? rawCert
+      : "";
 
-  const res = await getAdminDocumentsList(activeStatus);
+  const res = await getAdminDocumentsList(activeStatus, activeCert);
 
   return (
     <div className="space-y-6">
@@ -53,7 +61,7 @@ async function AdminDocumentsContent({
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter documents by status">
         {TABS.map((tab) => {
-          const isActive = activeStatus === tab.key;
+          const isActive = !activeCert && activeStatus === tab.key;
           return (
             <Link
               key={tab.key || "all"}
@@ -64,6 +72,32 @@ async function AdminDocumentsContent({
                 isActive
                   ? "border-foreground bg-foreground text-background"
                   : "border-foreground/12 bg-[#FFFDF9] text-foreground-muted hover:bg-surface hover:text-foreground"
+              }`}
+            >
+              {tab.label}
+            </Link>
+          );
+        })}
+        {[
+          { key: "verified", label: "Cert Verified", href: "/admin/documents?cert=verified" },
+          {
+            key: "resubmission_required",
+            label: "Cert Resubmission",
+            href: "/admin/documents?cert=resubmission_required",
+          },
+          { key: "expired", label: "Cert Expired", href: "/admin/documents?cert=expired" },
+        ].map((tab) => {
+          const isActive = activeCert === tab.key;
+          return (
+            <Link
+              key={tab.key}
+              href={tab.href}
+              role="tab"
+              aria-selected={isActive}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                isActive
+                  ? "border-[#26547F] bg-[#26547F] text-white"
+                  : "border-[#AFCDE9] bg-sky-soft/45 text-[#224A70] hover:bg-sky-soft"
               }`}
             >
               {tab.label}

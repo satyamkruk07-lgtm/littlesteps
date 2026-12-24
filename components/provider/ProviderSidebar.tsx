@@ -36,6 +36,7 @@ export interface ProviderNavItem {
     | "availability"
     | "bookings"
     | "subscriptions"
+    | "disputes"
     | "verification"
     | "reviews"
     | "notifications"
@@ -63,6 +64,7 @@ export const PROVIDER_NAV_GROUPS: Array<{
     items: [
       { href: "/provider/bookings", label: "Bookings", icon: "bookings", matchPrefix: true },
       { href: "/provider/subscriptions", label: "Subscriptions", icon: "subscriptions", matchPrefix: true },
+      { href: "/provider/disputes", label: "Disputes", icon: "disputes", matchPrefix: true },
       { href: "/provider/reviews", label: "Reviews", icon: "reviews", matchPrefix: true },
       { href: "/provider/notifications", label: "Notifications", icon: "notifications", matchPrefix: true },
     ],
@@ -96,6 +98,8 @@ export function renderProviderNavIcon(
       return <CalendarIcon className={className} />;
     case "subscriptions":
       return <RepeatIcon className={className} />;
+    case "disputes":
+      return <ShieldCheckIcon className={className} />;
     case "verification":
       return <ShieldCheckIcon className={className} />;
     case "reviews":

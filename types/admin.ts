@@ -1,10 +1,16 @@
-import type { ProviderProfileRecord, UserProfileRecord, VerificationStatus } from "@/types/auth";
+import type {
+  ParentApprovalStatus,
+  ProviderProfileRecord,
+  UserProfileRecord,
+  VerificationStatus,
+} from "@/types/auth";
 import type {
   AgeGroup,
   BillingUnit,
   BookingStatus,
   BookingType,
   ChildRecord,
+  ContentModerationStatus,
   DaycareCenterSummary,
   DemoPaymentRecord,
   DemoPaymentStatus,
@@ -12,9 +18,21 @@ import type {
   NotificationType,
   Phase1PaymentStatus,
   PricingPlanRecord,
+  ReviewModerationStatus,
   SubscriptionStatus,
 } from "@/types/parent";
 import type { DocumentType, ProviderDocumentRecord } from "@/types/provider";
+
+export interface ParentApprovalLogRow {
+  id: string;
+  parent_id: string;
+  admin_user_id: string | null;
+  previous_status: string;
+  new_status: ParentApprovalStatus;
+  public_reason: string | null;
+  internal_notes: string | null;
+  created_at: string;
+}
 
 export interface AdminUserListRow extends UserProfileRecord {
   children_count: number;
@@ -28,6 +46,7 @@ export interface AdminUserDetailData {
   children: ChildRecord[];
   bookings: AdminBookingRow[];
   subscriptions: AdminSubscriptionRow[];
+  approvalLogs: ParentApprovalLogRow[];
 }
 
 export interface AdminProviderListRow extends ProviderProfileRecord {
@@ -79,6 +98,11 @@ export interface AdminCaregiverRow {
   display_name: string;
   title: string;
   bio: string | null;
+  approved_bio?: string | null;
+  bio_moderation_status?: ContentModerationStatus;
+  bio_rejection_reason?: string | null;
+  bg_verified_by?: string | null;
+  bg_verified_at?: string | null;
   years_experience: number;
   certifications: string[];
   languages: string[];
@@ -183,10 +207,23 @@ export interface AdminReviewRow {
   rating: number;
   comment: string | null;
   is_published: boolean;
+  moderation_status?: ReviewModerationStatus;
+  moderation_notes?: string | null;
+  moderated_at?: string | null;
   created_at: string;
   updated_at: string;
   parent: { id: string; full_name: string } | null;
   center: { id: string; name: string; city: string; state: string } | null;
+}
+
+export interface ContentModerationLogRow {
+  id: string;
+  target_type: "center_description" | "caregiver" | "review";
+  target_id: string;
+  admin_user_id: string | null;
+  decision: string;
+  notes: string | null;
+  created_at: string;
 }
 
 export interface AdminNotificationRow extends NotificationRecord {

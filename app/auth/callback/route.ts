@@ -6,10 +6,11 @@ import {
   resolvePostAuthDestination,
   sanitizeInternalRedirect,
 } from "@/lib/auth/redirects";
+import { ensureProviderOnboardingFromMetadata, resolveUserAuthContext } from "@/lib/auth/roles";
 import {
-  ensureProviderOnboardingFromMetadata,
-  resolveUserAuthContext,
-} from "@/lib/auth/roles";
+  CURRENT_PRIVACY_POLICY_VERSION,
+  CURRENT_TERMS_VERSION,
+} from "@/lib/security/privacy-rights";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { EPHEMERAL_SESSION_COOKIE } from "@/lib/supabase/proxy";
 
@@ -168,6 +169,51 @@ export async function GET(request: NextRequest) {
       context.providerProfile = created;
       context.role = "provider";
     }
+  }
+
+  // Persist initial signup consent records once session is verified (pre-migration fail-open).
+  try {
+    const userMeta = claimsData.claims.user_metadata ?? {};
+    const termsVer =
+      typeof userMeta.terms_version === "string"
+        ? userMeta.terms_version
+        : CURRENT_TERMS_VERSION;
+    const privacyVer =
+      typeof userMeta.privacy_version === "string"
+        ? userMeta.privacy_version
+        : CURRENT_PRIVACY_POLICY_VERSION;
+    await supabase.rpc("record_user_consent", {
+      p_consent_type: "terms_of_service",
+      p_policy_version: termsVer,
+      p_purpose: "Account registration and marketplace scheduling participation.",
+      p_source: "auth_callback",
+    });
+    await supabase.rpc("record_user_consent", {
+      p_consent_type: "privacy_policy",
+      p_policy_version: privacyVer,
+      p_purpose: "Collection and processing of account, booking, and demo payment data.",
+      p_source: "auth_callback",
+    });
+    await supabase.rpc("record_user_consent", {
+      p_consent_type: "essential_cookies",
+      p_policy_version: privacyVer,
+      p_purpose: "Strictly necessary authentication and session cookies.",
+      p_source: "auth_callback",
+    });
+    if (
+      context.role === "parent" &&
+      userMeta.parental_authority_affirmed === "true"
+    ) {
+      await supabase.rpc("record_user_consent", {
+        p_consent_type: "parental_guardian_authority",
+        p_policy_version: privacyVer,
+        p_purpose:
+          "Parent/guardian affirmation authorizing minimal child profile creation.",
+        p_source: "auth_callback",
+      });
+    }
+  } catch {
+    // Ignore when 20261224030000 migration is not yet applied remotely.
   }
 
   const destination = resolvePostAuthDestination(context.role, safeNext);

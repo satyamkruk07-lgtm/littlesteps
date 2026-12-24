@@ -390,7 +390,7 @@ export function ChildrenManager({
       <ConfirmDialog
         open={Boolean(deletingChild)}
         title={`Remove ${deletingChild?.first_name ?? "child"}?`}
-        description="Removing this child profile is permanent. If there are active or pending bookings, cancel them first before removing the profile."
+        description="If this child has no booking or subscription history, the profile is deleted immediately. When historical bookings exist, the child's name is anonymized while preserving audit integrity. Cancel any active or pending bookings first."
         confirmLabel="Remove Profile"
         cancelLabel="Keep Profile"
         pending={isDeleting}

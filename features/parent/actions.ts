@@ -11,6 +11,8 @@ import {
   validateParentProfileExtended,
   validateReviewInput,
 } from "@/lib/parent/validation";
+import { evaluateParentApprovalGate } from "@/lib/auth/parent-approval";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import type { FieldErrors } from "@/lib/auth/validation";
 import type { DemoPaymentRpcResult, DemoPaymentStatus } from "@/types/parent";
 
@@ -85,6 +87,9 @@ function mapDbError(message: string | undefined, fallback: string): string {
   ) {
     return "This booking has already changed status. Refresh to view the latest state.";
   }
+  if (msg.includes("parent account approval")) {
+    return "Your parent account must be approved by an administrator before performing this action.";
+  }
   if (msg.includes("unauthorized")) {
     return "You are not authorized to perform this action on this record.";
   }
@@ -157,6 +162,48 @@ export async function createChildAction(
 ): Promise<SimpleActionState> {
   const auth = await assertActionRole(["parent"]);
   if (!auth.ok) return { status: "error", message: auth.error };
+
+  if (!auth.context.emailConfirmed) {
+    return {
+      status: "error",
+      message: "Verify your email address before creating child profiles.",
+    };
+  }
+
+  // Verify active parent approval workflow (server gate + pre-migration safe DB RPC check)
+  const gate = evaluateParentApprovalGate(auth.context.profile);
+  if (!gate.allowed) {
+    return { status: "error", message: gate.reason ?? "Parent account approval required." };
+  }
+  try {
+    const { data: dbApproved, error: dbApprErr } = await auth.supabase.rpc(
+      "is_approved_parent",
+    );
+    if (!dbApprErr && dbApproved === false) {
+      return {
+        status: "error",
+        message: "Parent account approval by an administrator is required before adding child profiles.",
+      };
+    }
+  } catch {
+    // Safe pre-migration fallback until 20261224040000 is applied remotely.
+  }
+
+  // Verify parental guardian authority consent when consent ledger is active.
+  try {
+    const { data: consentOk, error: consentErr } = await auth.supabase.rpc(
+      "has_active_parental_consent",
+    );
+    if (!consentErr && consentOk === false) {
+      return {
+        status: "error",
+        message:
+          "Active parental guardian consent is required before adding child profiles. Please confirm consent in Workspace Settings.",
+      };
+    }
+  } catch {
+    // Safe pre-migration fallback until 20261224030000 SQL is applied remotely.
+  }
 
   const parsed = validateChildInput({
     firstName: formData.get("firstName"),
@@ -277,6 +324,41 @@ export async function deleteChildAction(
     };
   }
 
+  // Prefer safe anonymization/deletion RPC (preserves historical financial/audit integrity).
+  const { data: rpcOutcome, error: rpcError } = await auth.supabase.rpc(
+    "safe_remove_or_anonymize_child",
+    { p_child_id: childId },
+  );
+
+  if (!rpcError) {
+    revalidatePath("/parent", "layout");
+    revalidatePath("/parent/children");
+    return {
+      status: "success",
+      message:
+        rpcOutcome === "anonymized"
+          ? "Child name anonymized while preserving completed booking & audit records."
+          : "Child profile removed.",
+    };
+  }
+
+  const rpcMsg = (rpcError.message ?? "").toLowerCase();
+  const rpcMissing =
+    rpcError.code === "42883" ||
+    rpcError.code === "PGRST202" ||
+    rpcMsg.includes("could not find the function") ||
+    rpcMsg.includes("does not exist");
+
+  if (!rpcMissing) {
+    return {
+      status: "error",
+      message: mapDbError(
+        rpcError.message,
+        "Unable to remove this child profile. Active bookings or subscriptions may prevent removal.",
+      ),
+    };
+  }
+
   const { error } = await auth.supabase
     .from("children")
     .delete()
@@ -305,6 +387,11 @@ export async function createBookingAction(
   const auth = await assertActionRole(["parent"]);
   if (!auth.ok) return { status: "error", message: auth.error };
 
+  const approvalGate = evaluateParentApprovalGate(auth.context.profile);
+  if (!approvalGate.allowed) {
+    return { status: "error", message: approvalGate.reason ?? "Parent account approval required." };
+  }
+
   const parsed = validateCreateBookingInput({
     centerId: formData.get("centerId"),
     childId: formData.get("childId"),
@@ -323,6 +410,15 @@ export async function createBookingAction(
       message: parsed.message,
       fieldErrors: parsed.fieldErrors,
     };
+  }
+
+  const rl = await checkRateLimit({
+    action: "booking_create",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
   }
 
   const { data, error } = await auth.supabase.rpc("create_booking", {
@@ -383,6 +479,15 @@ export async function cancelBookingAction(
       status: "error",
       message: "Cancellation note must be 300 characters or fewer.",
     };
+  }
+
+  const rl = await checkRateLimit({
+    action: "booking_cancel",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
   }
 
   const { error } = await auth.supabase.rpc("transition_booking_status", {
@@ -465,6 +570,11 @@ export async function createSubscriptionAction(
   const auth = await assertActionRole(["parent"]);
   if (!auth.ok) return { status: "error", message: auth.error };
 
+  const approvalGate = evaluateParentApprovalGate(auth.context.profile);
+  if (!approvalGate.allowed) {
+    return { status: "error", message: approvalGate.reason ?? "Parent account approval required." };
+  }
+
   const parsed = validateCreateSubscriptionInput({
     centerId: formData.get("centerId"),
     childId: formData.get("childId"),
@@ -478,6 +588,15 @@ export async function createSubscriptionAction(
       message: parsed.message,
       fieldErrors: parsed.fieldErrors,
     };
+  }
+
+  const rl = await checkRateLimit({
+    action: "subscription_create",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
   }
 
   const { data, error } = await auth.supabase.rpc(
@@ -513,7 +632,7 @@ export async function createSubscriptionAction(
     status: "success",
     createdId: created?.id,
     message:
-      "Monthly subscription requested as Pending Approval. No online payment is charged in Phase 1.",
+      "Monthly subscription requested as Pending Approval. You can complete a Demo Checkout simulation now (no real money charged).",
   };
 }
 
@@ -655,12 +774,22 @@ export async function createReviewAction(
     };
   }
 
+  const rl = await checkRateLimit({
+    action: "review_create",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
+  }
+
   const { error } = await auth.supabase.from("reviews").insert({
     booking_id: parsed.data.bookingId,
     parent_id: auth.context.userId,
     center_id: parsed.data.centerId,
     rating: parsed.data.rating,
     comment: parsed.data.comment,
+    is_published: false,
   });
 
   if (error) {
@@ -679,10 +808,12 @@ export async function createReviewAction(
     revalidatePath(`/parent/daycare/${parsed.data.centerId}`);
   }
   revalidatePath("/provider/reviews");
+  revalidatePath("/admin", "layout");
   revalidatePath("/admin/reviews");
   return {
     status: "success",
-    message: "Thank you! Your review has been submitted.",
+    message:
+      "Thank you! Your review has been submitted and is pending administrator moderation before public listing.",
   };
 }
 
@@ -717,6 +848,7 @@ export async function updateReviewAction(
     .update({
       rating: parsed.data.rating,
       comment: parsed.data.comment,
+      is_published: false,
     })
     .eq("id", reviewId)
     .eq("parent_id", auth.context.userId);
@@ -732,7 +864,12 @@ export async function updateReviewAction(
   }
 
   revalidatePath("/parent/reviews");
-  return { status: "success", message: "Review updated." };
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/reviews");
+  return {
+    status: "success",
+    message: "Review updated and queued for administrator moderation before public listing.",
+  };
 }
 
 export async function deleteReviewAction(
@@ -850,6 +987,15 @@ export async function processDemoPaymentAction(input: {
     };
   }
 
+  const rl = await checkRateLimit({
+    action: "demo_payment_attempt",
+    subjectKey: auth.context.userId,
+    supabase: auth.supabase,
+  });
+  if (!rl.allowed) {
+    return { status: "error", message: rl.message };
+  }
+
   // Never send amount or currency from client — process_demo_payment derives them server-side.
   const { data, error } = await auth.supabase.rpc("process_demo_payment", {
     p_booking_id: bookingId,
@@ -868,7 +1014,7 @@ export async function processDemoPaymentAction(input: {
       return {
         status: "error",
         message:
-          "Demo payments database migration (20261221100000_demo_payments.sql) is staged under supabase/proposed/ and must be approved/applied before persisting transactions.",
+          "Demo payments database migration (20261221100000_demo_payments.sql) must be applied before persisting transactions.",
       };
     }
     if (msg.includes("different booking or subscription")) {

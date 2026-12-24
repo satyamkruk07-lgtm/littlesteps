@@ -137,14 +137,14 @@ export function ProviderAccountProfileForm({
 
         <div>
           <label htmlFor={avatarId} className="block text-xs font-semibold text-foreground">
-            Avatar URL <span className="font-normal text-foreground-muted">(optional HTTPS)</span>
+            Avatar path or trusted Storage URL <span className="font-normal text-foreground-muted">(optional)</span>
           </label>
           <input
             id={avatarId}
             name="avatarUrl"
-            type="url"
+            type="text"
             defaultValue={initialAvatarUrl ?? ""}
-            placeholder="https://..."
+            placeholder="/avatars/provider-care.png (or leave blank)"
             className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm text-foreground"
           />
           {errors.avatarUrl ? (

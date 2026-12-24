@@ -12,6 +12,7 @@ import {
   BookingStatusBadge,
   SubscriptionStatusBadge,
 } from "@/components/parent/StatusBadge";
+import { AdminParentApprovalCard } from "@/features/admin/components/AdminParentApprovalCard";
 import { getAdminUserDetail } from "@/features/admin/queries";
 import { requireRole } from "@/lib/auth/require-role";
 import {
@@ -41,7 +42,7 @@ async function AdminUserDetailContent({
   if (res.error) return <ErrorState message={res.error} retryHref="/admin/users" retryLabel="Back to Users" />;
   if (!res.data) return notFound();
 
-  const { profile, isAlsoAdmin, children, bookings, subscriptions } = res.data;
+  const { profile, isAlsoAdmin, children, bookings, subscriptions, approvalLogs } = res.data;
 
   return (
     <div className="space-y-6">
@@ -61,6 +62,15 @@ async function AdminUserDetailContent({
         accentWord={isAlsoAdmin ? "(You)" : undefined}
         description="Only minimal child fields (first name and developmental age group) are stored in PostgreSQL and displayed here."
       />
+
+      {profile.role === "parent" ? (
+        <AdminParentApprovalCard
+          parentId={profile.id}
+          currentStatus={profile.parent_approval_status ?? "approved"}
+          rejectionReason={profile.parent_rejection_reason ?? null}
+          logs={approvalLogs}
+        />
+      ) : null}
 
       <div className="grid gap-5 lg:grid-cols-12">
         <section className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 lg:col-span-5">

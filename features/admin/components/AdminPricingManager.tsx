@@ -90,18 +90,30 @@ export function AdminPricingManager({
             </p>
           ) : null}
           <div className="grid gap-4 sm:grid-cols-3">
-            <select name="centerId" required className="rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm">
+            <select
+              name="centerId"
+              required
+              aria-label="Daycare centre"
+              className="rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm"
+            >
               {centers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.city})
                 </option>
               ))}
             </select>
-            <input name="name" required placeholder="Plan name" className="rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm" />
+            <input
+              name="name"
+              required
+              aria-label="Plan name"
+              placeholder="Plan name"
+              className="rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm"
+            />
             <select
               name="billingUnit"
               value={billingUnit}
               onChange={(e) => setBillingUnit(e.target.value as "hourly" | "daily" | "monthly")}
+              aria-label="Billing unit"
               className="rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm"
             >
               <option value="hourly">Hourly</option>
@@ -110,9 +122,29 @@ export function AdminPricingManager({
             </select>
           </div>
           <div className="grid gap-4 sm:grid-cols-4">
-            <input name="priceAmount" type="number" step="0.01" min="0.01" required placeholder="Price" className="rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm" />
-            <input name="currency" defaultValue="USD" maxLength={3} className="rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 font-mono text-sm uppercase" />
-            <select name="ageGroup" defaultValue="" className="rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm">
+            <input
+              name="priceAmount"
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+              aria-label="Price amount"
+              placeholder="Price"
+              className="rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm"
+            />
+            <input
+              name="currency"
+              defaultValue="USD"
+              maxLength={3}
+              aria-label="Currency code"
+              className="rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 font-mono text-sm uppercase"
+            />
+            <select
+              name="ageGroup"
+              defaultValue=""
+              aria-label="Target age group"
+              className="rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm"
+            >
               <option value="">All ages</option>
               {VALID_AGE_GROUPS.map((g) => (
                 <option key={g} value={g}>
@@ -126,6 +158,7 @@ export function AdminPricingManager({
               min={1}
               max={744}
               disabled={billingUnit !== "monthly"}
+              aria-label="Included hours per month"
               placeholder={billingUnit === "monthly" ? "Hours/mo" : "—"}
               className="rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-sm disabled:opacity-50"
             />

@@ -40,6 +40,13 @@ export interface DaycareBookingPanelProps {
 
 const INITIAL_STATE: SimpleActionState = { status: "idle" };
 
+function isSlotOpen(slot: AvailabilitySlotRecord): boolean {
+  if (typeof slot.has_availability === "boolean") {
+    return slot.has_availability;
+  }
+  return (slot.booked_count ?? 0) < (slot.capacity ?? 0);
+}
+
 function computeDropinEstimate(
   plan: PricingPlanRecord,
   slot: AvailabilitySlotRecord,
@@ -206,7 +213,7 @@ export function DaycareBookingPanel({
   }, [matchingSlots]);
 
   const openMatchingSlots = useMemo(
-    () => matchingSlots.filter((s) => s.booked_count < s.capacity),
+    () => matchingSlots.filter(isSlotOpen),
     [matchingSlots],
   );
 
@@ -244,7 +251,7 @@ export function DaycareBookingPanel({
   }, [availabilitySlots, childActiveSub]);
 
   const openSubSlots = useMemo(
-    () => activeSubWindowSlots.filter((s) => s.booked_count < s.capacity),
+    () => activeSubWindowSlots.filter(isSlotOpen),
     [activeSubWindowSlots],
   );
 
@@ -424,7 +431,7 @@ export function DaycareBookingPanel({
                 <div className="flex justify-between gap-3">
                   <dt className="text-foreground-muted">Live availability</dt>
                   <dd className="font-mono font-semibold text-[#1E543E]">
-                    {activeSlot.capacity - activeSlot.booked_count} of {activeSlot.capacity} left
+                    Available (verified on submit)
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3 border-t border-foreground/8 pt-2">
@@ -563,8 +570,7 @@ export function DaycareBookingPanel({
                         </p>
                         <div className="space-y-1.5">
                           {group.slots.map((slot) => {
-                            const left = Math.max(0, slot.capacity - slot.booked_count);
-                            const isFull = left === 0;
+                            const isFull = !isSlotOpen(slot);
                             const isSelected = activeSlot?.id === slot.id;
                             return (
                               <button
@@ -590,12 +596,10 @@ export function DaycareBookingPanel({
                                       ? "bg-[#FFF0EC] text-[#8A2C1D]"
                                       : isSelected
                                         ? "bg-background/20 text-background"
-                                        : left === 1
-                                          ? "bg-sun-soft text-[#6F5512]"
-                                          : "bg-mint-soft text-[#1E543E]"
+                                        : "bg-mint-soft text-[#1E543E]"
                                   }`}
                                 >
-                                  {isFull ? "Full" : `${left}/${slot.capacity} left`}
+                                  {isFull ? "Full" : "Available"}
                                 </span>
                               </button>
                             );
@@ -843,8 +847,7 @@ export function DaycareBookingPanel({
                     ) : (
                       <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
                         {activeSubWindowSlots.map((slot) => {
-                          const left = Math.max(0, slot.capacity - slot.booked_count);
-                          const isFull = left === 0;
+                          const isFull = !isSlotOpen(slot);
                           const isSelected = selectedMonthlySlot?.id === slot.id;
                           return (
                             <button
@@ -865,7 +868,7 @@ export function DaycareBookingPanel({
                                 {formatTimeRange(slot.starts_at, slot.ends_at)}
                               </span>
                               <span className="font-mono text-[10px]">
-                                {isFull ? "Full" : `${left} left`}
+                                {isFull ? "Full" : "Available"}
                               </span>
                             </button>
                           );

@@ -23,7 +23,7 @@ import { getInitials } from "@/lib/parent/format";
 export interface ParentNavItem {
   href: string;
   label: string;
-  icon: "home" | "daycare" | "caregivers" | "children" | "bookings" | "subscriptions" | "payments" | "notifications" | "reviews" | "profile" | "settings";
+  icon: "home" | "daycare" | "caregivers" | "children" | "bookings" | "subscriptions" | "payments" | "disputes" | "notifications" | "reviews" | "profile" | "settings";
   matchPrefix?: boolean;
 }
 
@@ -43,6 +43,7 @@ export const PARENT_NAV_GROUPS: Array<{ title: string; items: ParentNavItem[] }>
       { href: "/parent/bookings", label: "Bookings", icon: "bookings", matchPrefix: true },
       { href: "/parent/subscriptions", label: "Subscriptions", icon: "subscriptions", matchPrefix: true },
       { href: "/parent/payments", label: "Demo Payments", icon: "payments", matchPrefix: true },
+      { href: "/parent/disputes", label: "Disputes", icon: "disputes", matchPrefix: true },
       { href: "/parent/notifications", label: "Notifications", icon: "notifications", matchPrefix: true },
       { href: "/parent/reviews", label: "Reviews", icon: "reviews", matchPrefix: true },
     ],
@@ -72,6 +73,8 @@ export function renderParentNavIcon(name: ParentNavItem["icon"], className = "h-
       return <RepeatIcon className={className} />;
     case "payments":
       return <DollarIcon className={className} />;
+    case "disputes":
+      return <BellIcon className={className} />;
     case "notifications":
       return <BellIcon className={className} />;
     case "reviews":

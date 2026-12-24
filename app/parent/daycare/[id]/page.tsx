@@ -70,8 +70,13 @@ async function DaycareDetailContent({
     activeSubscriptions,
   } = res.data;
 
-  const openSlots = availabilitySlots.filter((s) => s.booked_count < s.capacity);
-  const fullSlots = availabilitySlots.filter((s) => s.booked_count >= s.capacity);
+  const isSlotOpen = (s: (typeof availabilitySlots)[number]) =>
+    typeof s.has_availability === "boolean"
+      ? s.has_availability
+      : (s.booked_count ?? 0) < (s.capacity ?? 0);
+
+  const openSlots = availabilitySlots.filter(isSlotOpen);
+  const fullSlots = availabilitySlots.filter((s) => !isSlotOpen(s));
   const now = new Date();
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -121,9 +126,7 @@ async function DaycareDetailContent({
               </h1>
               <p className="mt-1.5 inline-flex items-center gap-1.5 text-sm text-white/90">
                 <MapPinIcon className="h-4 w-4 shrink-0" />
-                {center.address_line1}
-                {center.address_line2 ? `, ${center.address_line2}` : ""} · {center.city},{" "}
-                {center.state} {center.postal_code}
+                {center.city}, {center.state} · Address shared upon booking
               </p>
             </div>
 
@@ -167,10 +170,10 @@ async function DaycareDetailContent({
               </div>
               <div className="rounded-2xl bg-surface/80 p-4">
                 <dt className="font-mono text-[10px] font-semibold tracking-wider text-foreground-muted uppercase">
-                  Total Capacity
+                  Room Capacity
                 </dt>
                 <dd className="mt-1 text-sm font-bold text-foreground">
-                  {center.total_capacity} children max
+                  Admin-Verified Ratio
                 </dd>
               </div>
               <div className="rounded-2xl bg-surface/80 p-4">
@@ -182,6 +185,32 @@ async function DaycareDetailContent({
                 </dd>
               </div>
             </dl>
+
+            {(res.data.verifiedCertifications?.length ?? 0) > 0 ? (
+              <div className="mt-5 rounded-2xl border border-[#9CD5BE]/70 bg-mint-soft/35 p-4">
+                <p className="font-mono text-[10px] font-semibold tracking-wider text-[#1E543E] uppercase">
+                  Verified Safety Certifications ({res.data.verifiedCertifications!.length})
+                </p>
+                <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                  {res.data.verifiedCertifications!.map((cert) => (
+                    <div
+                      key={cert.id}
+                      className="rounded-xl border border-[#9CD5BE]/50 bg-[#FFFDF9] px-3.5 py-2.5 text-xs"
+                    >
+                      <p className="font-semibold capitalize text-foreground">
+                        {cert.certification_category.replaceAll("_", " ")}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-foreground-muted">
+                        {cert.issuing_authority
+                          ? `Issued by ${cert.issuing_authority}`
+                          : "Verified by Little Steps Admin"}
+                        {cert.expires_at ? ` · Valid through ${formatDate(cert.expires_at)}` : ""}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </section>
 
           {/* Pricing Plans */}
@@ -261,8 +290,7 @@ async function DaycareDetailContent({
               <div className="mt-4 space-y-3">
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {availabilitySlots.slice(0, 16).map((slot) => {
-                    const remaining = Math.max(0, slot.capacity - slot.booked_count);
-                    const isFull = remaining === 0;
+                    const isFull = !isSlotOpen(slot);
                     return (
                       <div
                         key={slot.id}
@@ -286,12 +314,10 @@ async function DaycareDetailContent({
                           className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
                             isFull
                               ? "border-[#E8B2A7] bg-[#FFF0EC] text-[#8A2C1D]"
-                              : remaining === 1
-                                ? "border-[#EAD389] bg-sun-soft text-[#6F5512]"
-                                : "border-[#9CD5BE] bg-mint-soft/80 text-[#1E543E]"
+                              : "border-[#9CD5BE] bg-mint-soft/80 text-[#1E543E]"
                           }`}
                         >
-                          {isFull ? "Fully Booked" : `${remaining}/${slot.capacity} left`}
+                          {isFull ? "Fully Booked" : "Available"}
                         </span>
                       </div>
                     );

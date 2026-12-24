@@ -580,6 +580,20 @@ export function AvailabilityCalendarManager({
               </div>
 
               <div>
+                <label className="block text-xs font-semibold text-foreground">Service mode</label>
+                <select
+                  name="servicePeriod"
+                  defaultValue="day"
+                  className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm"
+                >
+                  <option value="day">Day Care</option>
+                  <option value="night">Night Care</option>
+                  <option value="emergency">Emergency Care</option>
+                  <option value="full_24_7">24×7 Window</option>
+                </select>
+              </div>
+
+              <div>
                 <label className="block text-xs font-semibold text-foreground">Starts at</label>
                 <input
                   type="datetime-local"

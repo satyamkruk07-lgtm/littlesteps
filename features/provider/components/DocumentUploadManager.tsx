@@ -19,6 +19,13 @@ import {
   prepareProviderDocumentUploadAction,
 } from "@/features/provider/actions";
 import { formatDate } from "@/lib/parent/format";
+import {
+  CERTIFICATION_CATEGORY_LABELS,
+  CERTIFICATION_STATUS_LABELS,
+  isCertificationExpired,
+  isCertificationExpiringSoon,
+  type CertificationCategory,
+} from "@/lib/provider/certification";
 import { DOCUMENT_TYPE_LABELS, formatFileSize } from "@/lib/provider/format";
 import {
   ALLOWED_DOCUMENT_MIMES,
@@ -42,6 +49,10 @@ export function DocumentUploadManager({
   caregivers,
 }: DocumentUploadManagerProps) {
   const typeId = useId();
+  const certCatId = useId();
+  const authorityId = useId();
+  const docNumId = useId();
+  const issuedId = useId();
   const centerIdField = useId();
   const cgIdField = useId();
   const expiresId = useId();
@@ -49,6 +60,11 @@ export function DocumentUploadManager({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [documentType, setDocumentType] = useState<DocumentType>("childcare_license");
+  const [certificationCategory, setCertificationCategory] =
+    useState<CertificationCategory>("childcare_license");
+  const [issuingAuthority, setIssuingAuthority] = useState("");
+  const [documentNumber, setDocumentNumber] = useState("");
+  const [issuedAt, setIssuedAt] = useState("");
   const [centerId, setCenterId] = useState("");
   const [caregiverId, setCaregiverId] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
@@ -132,6 +148,10 @@ export function DocumentUploadManager({
           fileSizeBytes: selectedFile.size,
           centerId: centerId || null,
           caregiverId: caregiverId || null,
+          certificationCategory,
+          issuingAuthority: issuingAuthority.trim() || null,
+          documentNumber: documentNumber.trim() || null,
+          issuedAt: issuedAt || null,
           expiresAt: expiresAt || null,
           replaceDocumentId: replaceDoc?.id ?? null,
         });
@@ -153,6 +173,9 @@ export function DocumentUploadManager({
         });
         setSelectedFile(null);
         setReplaceDoc(null);
+        setIssuingAuthority("");
+        setDocumentNumber("");
+        setIssuedAt("");
         setExpiresAt("");
         if (fileRef.current) fileRef.current.value = "";
       } catch {
@@ -323,6 +346,69 @@ export function DocumentUploadManager({
           </div>
         </div>
 
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label htmlFor={certCatId} className="block text-xs font-semibold text-foreground">
+              Safety certification category
+            </label>
+            <select
+              id={certCatId}
+              value={certificationCategory}
+              onChange={(e) => setCertificationCategory(e.target.value as CertificationCategory)}
+              className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm text-foreground"
+            >
+              {(Object.keys(CERTIFICATION_CATEGORY_LABELS) as CertificationCategory[]).map((cat) => (
+                <option key={cat} value={cat}>
+                  {CERTIFICATION_CATEGORY_LABELS[cat]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor={authorityId} className="block text-xs font-semibold text-foreground">
+              Issuing authority <span className="font-normal text-foreground-muted">(optional)</span>
+            </label>
+            <input
+              id={authorityId}
+              type="text"
+              maxLength={150}
+              value={issuingAuthority}
+              onChange={(e) => setIssuingAuthority(e.target.value)}
+              placeholder="e.g. Municipal Fire Dept / Red Cross"
+              className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm text-foreground"
+            />
+          </div>
+
+          <div>
+            <label htmlFor={docNumId} className="block text-xs font-semibold text-foreground">
+              Certificate / license no. <span className="font-normal text-foreground-muted">(optional)</span>
+            </label>
+            <input
+              id={docNumId}
+              type="text"
+              maxLength={80}
+              value={documentNumber}
+              onChange={(e) => setDocumentNumber(e.target.value)}
+              placeholder="Private — never shown publicly"
+              className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm text-foreground"
+            />
+          </div>
+
+          <div>
+            <label htmlFor={issuedId} className="block text-xs font-semibold text-foreground">
+              Issued date <span className="font-normal text-foreground-muted">(optional)</span>
+            </label>
+            <input
+              id={issuedId}
+              type="date"
+              value={issuedAt}
+              onChange={(e) => setIssuedAt(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-sm text-foreground"
+            />
+          </div>
+        </div>
+
         <div className="rounded-2xl border border-dashed border-foreground/20 bg-surface/55 p-5">
           <label
             htmlFor={fileInputId}
@@ -413,6 +499,8 @@ export function DocumentUploadManager({
                 doc.verification_status === "under_review" ||
                 doc.verification_status === "approved" ||
                 doc.verification_status === "suspended";
+              const expired = isCertificationExpired(doc.expires_at);
+              const expiringSoon = !expired && isCertificationExpiringSoon(doc.expires_at);
 
               return (
                 <article
@@ -425,6 +513,20 @@ export function DocumentUploadManager({
                       <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-foreground-muted">
                         {DOCUMENT_TYPE_LABELS[doc.document_type]}
                       </span>
+                      {doc.certification_status ? (
+                        <span className="rounded-full border border-[#AFCDE9] bg-sky-soft/65 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#224A70]">
+                          Cert: {CERTIFICATION_STATUS_LABELS[doc.certification_status] ?? doc.certification_status}
+                        </span>
+                      ) : null}
+                      {expired ? (
+                        <span className="rounded-full border border-[#E8B2A7] bg-[#FFF0EC] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#8A2C1D]">
+                          Expired
+                        </span>
+                      ) : expiringSoon ? (
+                        <span className="rounded-full border border-[#E7CD7E] bg-[#FFF7DF] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#7A5708]">
+                          Expiring within 30d
+                        </span>
+                      ) : null}
                       {isLocked ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-foreground/12 bg-surface-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground-muted">
                           <LockIcon className="h-3 w-3" />
@@ -439,8 +541,16 @@ export function DocumentUploadManager({
                     <p className="text-xs text-foreground-muted">
                       {formatFileSize(doc.file_size_bytes)} · {doc.mime_type} · Uploaded{" "}
                       {formatDate(doc.created_at)}
+                      {doc.issued_at ? ` · Issued ${formatDate(doc.issued_at)}` : ""}
                       {doc.expires_at ? ` · Expires ${formatDate(doc.expires_at)}` : ""}
                     </p>
+                    {doc.issuing_authority || doc.document_number || doc.malware_scan_status ? (
+                      <p className="font-mono text-[11px] text-foreground-muted">
+                        {doc.issuing_authority ? `Authority: ${doc.issuing_authority}` : ""}
+                        {doc.document_number ? ` · Ref: ${doc.document_number}` : ""}
+                        {doc.malware_scan_status ? ` · Scan: ${doc.malware_scan_status}` : ""}
+                      </p>
+                    ) : null}
 
                     {doc.reviewer_notes ? (
                       <p className="mt-2 rounded-xl border border-[#E3A69A] bg-[#FFF1EE] px-3 py-2 text-xs text-[#8A2C1D]">
@@ -475,6 +585,12 @@ export function DocumentUploadManager({
                           onClick={() => {
                             setReplaceDoc(doc);
                             setDocumentType(doc.document_type);
+                            if (doc.certification_category) {
+                              setCertificationCategory(doc.certification_category);
+                            }
+                            setIssuingAuthority(doc.issuing_authority ?? "");
+                            setDocumentNumber(doc.document_number ?? "");
+                            setIssuedAt(doc.issued_at ?? "");
                             setCenterId(doc.center_id ?? "");
                             setCaregiverId(doc.caregiver_id ?? "");
                             setExpiresAt(doc.expires_at ?? "");
@@ -482,7 +598,11 @@ export function DocumentUploadManager({
                           }}
                           className="rounded-full border border-foreground/15 bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-peach-soft/60 disabled:opacity-60"
                         >
-                          {doc.verification_status === "rejected" ? "Resubmit" : "Replace"}
+                          {doc.verification_status === "rejected" ||
+                          doc.certification_status === "resubmission_required" ||
+                          doc.certification_status === "expired"
+                            ? "Resubmit"
+                            : "Replace"}
                         </button>
                         <button
                           type="button"

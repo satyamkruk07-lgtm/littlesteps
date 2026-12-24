@@ -1,6 +1,10 @@
 import { normalizeText, type FieldErrors, type ValidationResult } from "@/lib/auth/validation";
 import { isValidAgeGroup, isValidUuid } from "@/lib/parent/validation";
-import type { AgeGroup, BillingUnit, SlotType } from "@/types/parent";
+import {
+  GENERIC_PUBLIC_TEXT_PII_ERROR,
+  scanPublicTextForPii,
+} from "@/lib/security/pii-detection";
+import type { AgeGroup, BillingUnit, ServicePeriod, SlotType } from "@/types/parent";
 import type { DocumentType } from "@/types/provider";
 
 export const VALID_DOCUMENT_TYPES: readonly DocumentType[] = [
@@ -33,6 +37,7 @@ const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PHONE_PATTERN = /^\+?[0-9\s\-()]{7,20}$/;
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const CURRENCY_PATTERN = /^[A-Z]{3}$/;
+const TIME_HHMM_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export function isValidDocumentType(v: string): v is DocumentType {
   return VALID_DOCUMENT_TYPES.includes(v as DocumentType);
@@ -66,9 +71,19 @@ export interface DaycareCenterInput {
   state: string;
   postalCode: string;
   country: string;
+  latitude: number | null;
+  longitude: number | null;
   contactPhone: string | null;
   contactEmail: string | null;
   is247: boolean;
+  offersDayCare: boolean;
+  offersNightCare: boolean;
+  offersEmergencyCare: boolean;
+  dayStartTime: string;
+  dayEndTime: string;
+  nightStartTime: string;
+  nightEndTime: string;
+  emergencyContactNote: string | null;
   minAgeMonths: number;
   maxAgeMonths: number;
   totalCapacity: number;
@@ -85,9 +100,19 @@ export function validateDaycareCenterInput(raw: {
   state: unknown;
   postalCode: unknown;
   country?: unknown;
+  latitude?: unknown;
+  longitude?: unknown;
   contactPhone?: unknown;
   contactEmail?: unknown;
   is247?: unknown;
+  offersDayCare?: unknown;
+  offersNightCare?: unknown;
+  offersEmergencyCare?: unknown;
+  dayStartTime?: unknown;
+  dayEndTime?: unknown;
+  nightStartTime?: unknown;
+  nightEndTime?: unknown;
+  emergencyContactNote?: unknown;
   minAgeMonths: unknown;
   maxAgeMonths: unknown;
   totalCapacity: unknown;
@@ -102,9 +127,32 @@ export function validateDaycareCenterInput(raw: {
   const state = normalizeText(raw.state);
   const postalCode = normalizeText(raw.postalCode);
   const country = normalizeText(raw.country) || "US";
+  const rawLat = normalizeText(raw.latitude);
+  const rawLng = normalizeText(raw.longitude);
+  const latitude = rawLat ? Number(rawLat) : null;
+  const longitude = rawLng ? Number(rawLng) : null;
   const contactPhone = normalizeText(raw.contactPhone) || null;
   const contactEmail = normalizeText(raw.contactEmail) || null;
   const is247 = raw.is247 === true || raw.is247 === "on" || raw.is247 === "true";
+  const offersDayCare =
+    raw.offersDayCare === undefined
+      ? true
+      : raw.offersDayCare === true ||
+        raw.offersDayCare === "on" ||
+        raw.offersDayCare === "true";
+  const offersNightCare =
+    raw.offersNightCare === true ||
+    raw.offersNightCare === "on" ||
+    raw.offersNightCare === "true";
+  const offersEmergencyCare =
+    raw.offersEmergencyCare === true ||
+    raw.offersEmergencyCare === "on" ||
+    raw.offersEmergencyCare === "true";
+  const dayStartTime = normalizeText(raw.dayStartTime).slice(0, 5) || "07:00";
+  const dayEndTime = normalizeText(raw.dayEndTime).slice(0, 5) || "19:00";
+  const nightStartTime = normalizeText(raw.nightStartTime).slice(0, 5) || "19:00";
+  const nightEndTime = normalizeText(raw.nightEndTime).slice(0, 5) || "07:00";
+  const emergencyContactNote = normalizeText(raw.emergencyContactNote) || null;
   const isPublished =
     raw.isPublished === true || raw.isPublished === "on" || raw.isPublished === "true";
 
@@ -122,6 +170,8 @@ export function validateDaycareCenterInput(raw: {
   }
   if (description && description.length > 2000) {
     fieldErrors.description = "Description must be 2000 characters or fewer.";
+  } else if (description && scanPublicTextForPii(description).hasPotentialPii) {
+    fieldErrors.description = GENERIC_PUBLIC_TEXT_PII_ERROR;
   }
   if (addressLine1.length < 3 || addressLine1.length > 200) {
     fieldErrors.addressLine1 = "Street address must be between 3 and 200 characters.";
@@ -141,11 +191,41 @@ export function validateDaycareCenterInput(raw: {
   if (country.length < 2 || country.length > 60) {
     fieldErrors.country = "Country must be between 2 and 60 characters.";
   }
+  if ((rawLat && !rawLng) || (!rawLat && rawLng)) {
+    fieldErrors.latitude = "Provide both latitude and longitude or leave both blank.";
+  } else if (rawLat && (!Number.isFinite(latitude) || (latitude ?? 0) < -90 || (latitude ?? 0) > 90)) {
+    fieldErrors.latitude = "Latitude must be between -90 and 90.";
+  } else if (rawLng && (!Number.isFinite(longitude) || (longitude ?? 0) < -180 || (longitude ?? 0) > 180)) {
+    fieldErrors.longitude = "Longitude must be between -180 and 180.";
+  }
   if (contactPhone && !PHONE_PATTERN.test(contactPhone)) {
     fieldErrors.contactPhone = "Enter a valid phone number (7–20 characters).";
   }
   if (contactEmail && !EMAIL_PATTERN.test(contactEmail)) {
     fieldErrors.contactEmail = "Enter a valid contact email address.";
+  }
+  if (!offersDayCare && !offersNightCare && !is247) {
+    fieldErrors.offersDayCare =
+      "Enable at least Day Care, Night Care, or 24×7 extended care.";
+  }
+  if (!TIME_HHMM_PATTERN.test(dayStartTime) || !TIME_HHMM_PATTERN.test(dayEndTime)) {
+    fieldErrors.dayStartTime = "Day window times must use valid HH:MM format.";
+  }
+  if (!TIME_HHMM_PATTERN.test(nightStartTime) || !TIME_HHMM_PATTERN.test(nightEndTime)) {
+    fieldErrors.nightStartTime = "Night window times must use valid HH:MM format.";
+  }
+  if (emergencyContactNote && emergencyContactNote.length > 200) {
+    fieldErrors.emergencyContactNote =
+      "Emergency response instructions must be 200 characters or fewer.";
+  }
+  if (offersEmergencyCare) {
+    if (!offersDayCare && !offersNightCare && !is247) {
+      fieldErrors.offersEmergencyCare =
+        "Emergency care requires active Day, Night, or 24×7 operating coverage.";
+    } else if (!contactPhone && !emergencyContactNote) {
+      fieldErrors.offersEmergencyCare =
+        "Emergency care requires either a valid centre phone or emergency intake note.";
+    }
   }
   if (!Number.isInteger(minAgeMonths) || minAgeMonths < 0 || minAgeMonths > 216) {
     fieldErrors.minAgeMonths = "Minimum age must be between 0 and 216 months.";
@@ -182,9 +262,19 @@ export function validateDaycareCenterInput(raw: {
       state,
       postalCode,
       country,
+      latitude,
+      longitude,
       contactPhone,
       contactEmail,
       is247,
+      offersDayCare,
+      offersNightCare,
+      offersEmergencyCare,
+      dayStartTime,
+      dayEndTime,
+      nightStartTime,
+      nightEndTime,
+      emergencyContactNote,
       minAgeMonths,
       maxAgeMonths,
       totalCapacity,
@@ -249,6 +339,8 @@ export function validateCaregiverInput(
   }
   if (bio && bio.length > 800) {
     fieldErrors.bio = "Bio must be 800 characters or fewer.";
+  } else if (bio && scanPublicTextForPii(bio).hasPotentialPii) {
+    fieldErrors.bio = GENERIC_PUBLIC_TEXT_PII_ERROR;
   }
   if (!Number.isInteger(yearsExperience) || yearsExperience < 0 || yearsExperience > 60) {
     fieldErrors.yearsExperience = "Years of experience must be between 0 and 60.";
@@ -373,6 +465,7 @@ export function validatePricingPlanInput(raw: {
 export interface AvailabilitySlotInput {
   centerId: string;
   slotType: SlotType;
+  servicePeriod: ServicePeriod;
   startsAt: string;
   endsAt: string;
   capacity: number;
@@ -382,6 +475,7 @@ export interface AvailabilitySlotInput {
 export function validateAvailabilitySlotInput(raw: {
   centerId: unknown;
   slotType: unknown;
+  servicePeriod?: unknown;
   startsAt: unknown;
   endsAt: unknown;
   capacity: unknown;
@@ -389,6 +483,7 @@ export function validateAvailabilitySlotInput(raw: {
 }): ValidationResult<AvailabilitySlotInput, string> {
   const centerId = normalizeText(raw.centerId);
   const slotType = normalizeText(raw.slotType);
+  const rawPeriod = normalizeText(raw.servicePeriod) || "day";
   const rawStart = normalizeText(raw.startsAt);
   const rawEnd = normalizeText(raw.endsAt);
   const capacity = Number(raw.capacity);
@@ -400,6 +495,14 @@ export function validateAvailabilitySlotInput(raw: {
   if (!isValidUuid(centerId)) fieldErrors.centerId = "Please select a daycare center.";
   if (slotType !== "hourly" && slotType !== "daily") {
     fieldErrors.slotType = "Slot type must be hourly or daily.";
+  }
+  if (
+    rawPeriod !== "day" &&
+    rawPeriod !== "night" &&
+    rawPeriod !== "emergency" &&
+    rawPeriod !== "full_24_7"
+  ) {
+    fieldErrors.servicePeriod = "Invalid service period selected.";
   }
 
   const start = new Date(rawStart);
@@ -428,11 +531,12 @@ export function validateAvailabilitySlotInput(raw: {
     };
   }
 
-  return {
+    return {
     ok: true,
     data: {
       centerId,
       slotType: slotType as SlotType,
+      servicePeriod: rawPeriod as ServicePeriod,
       startsAt: start.toISOString(),
       endsAt: end.toISOString(),
       capacity,

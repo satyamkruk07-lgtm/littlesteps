@@ -1,5 +1,9 @@
 import type { ProviderProfileRecord, VerificationStatus } from "@/types/auth";
 import type {
+  CertificationCategory,
+  CertificationStatus,
+} from "@/lib/provider/certification";
+import type {
   AgeGroup,
   AvailabilitySlotRecord,
   BillingUnit,
@@ -52,6 +56,13 @@ export interface ProviderDocumentRecord {
   reviewed_at: string | null;
   reviewer_notes: string | null;
   expires_at: string | null;
+  certification_category?: CertificationCategory;
+  document_number?: string | null;
+  issuing_authority?: string | null;
+  issued_at?: string | null;
+  certification_status?: CertificationStatus;
+  malware_scan_status?: string | null;
+  metadata_stripped?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -67,6 +78,7 @@ export interface ProviderCaregiverRow extends CaregiverRecord {
 }
 
 export interface ProviderPricingPlanRow extends PricingPlanRecord {
+  is_active: boolean;
   center: {
     id: string;
     name: string;
@@ -78,6 +90,9 @@ export interface ProviderPricingPlanRow extends PricingPlanRecord {
 }
 
 export interface ProviderAvailabilitySlotRow extends AvailabilitySlotRecord {
+  capacity: number;
+  booked_count: number;
+  is_active: boolean;
   center: {
     id: string;
     name: string;

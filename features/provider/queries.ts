@@ -25,7 +25,7 @@ function unwrapRelation<T>(value: T | T[] | null | undefined): T | null {
 }
 
 const CENTER_COLUMNS =
-  "id, provider_id, name, slug, description, address_line1, address_line2, city, state, postal_code, country, is_24_7, min_age_months, max_age_months, total_capacity, is_published, contact_phone, contact_email, created_at, updated_at";
+  "id, provider_id, name, slug, description, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, is_24_7, min_age_months, max_age_months, total_capacity, is_published, contact_phone, contact_email, created_at, updated_at";
 
 const BOOKING_SELECT = `
   id, parent_id, child_id, center_id, slot_id, pricing_plan_id, subscription_id,
@@ -191,20 +191,69 @@ export async function getProviderCenterById(
 ): Promise<QueryResult<DaycareCenterSummary | null>> {
   if (!isValidUuid(centerId)) return { data: null, error: null };
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("daycare_centers")
-    .select(CENTER_COLUMNS)
-    .eq("id", centerId)
-    .eq("provider_id", providerId)
-    .maybeSingle();
+  const [centerRes, modRes, svcRes] = await Promise.all([
+    supabase
+      .from("daycare_centers")
+      .select(CENTER_COLUMNS)
+      .eq("id", centerId)
+      .eq("provider_id", providerId)
+      .maybeSingle(),
+    supabase
+      .from("daycare_centers")
+      .select("approved_description, description_moderation_status, description_rejection_reason")
+      .eq("id", centerId)
+      .eq("provider_id", providerId)
+      .maybeSingle(),
+    supabase
+      .from("daycare_centers")
+      .select(
+        "offers_day_care, offers_night_care, offers_emergency_care, day_start_time, day_end_time, night_start_time, night_end_time, emergency_contact_note",
+      )
+      .eq("id", centerId)
+      .eq("provider_id", providerId)
+      .maybeSingle(),
+  ]);
 
-  if (error) {
+  if (centerRes.error) {
     return {
       data: null,
       error: "Unable to load daycare centre details right now.",
     };
   }
-  return { data: (data as DaycareCenterSummary | null) ?? null, error: null };
+  if (!centerRes.data) return { data: null, error: null };
+  const mod = !modRes.error && modRes.data ? modRes.data : null;
+  const svc = !svcRes.error && svcRes.data ? svcRes.data : null;
+  return {
+    data: {
+      ...(centerRes.data as DaycareCenterSummary),
+      ...(mod
+        ? {
+            approved_description:
+              typeof mod.approved_description === "string"
+                ? mod.approved_description
+                : null,
+            description_moderation_status: mod.description_moderation_status,
+            description_rejection_reason:
+              typeof mod.description_rejection_reason === "string"
+                ? mod.description_rejection_reason
+                : null,
+          }
+        : {}),
+      ...(svc
+        ? {
+            offers_day_care: Boolean(svc.offers_day_care),
+            offers_night_care: Boolean(svc.offers_night_care),
+            offers_emergency_care: Boolean(svc.offers_emergency_care),
+            day_start_time: svc.day_start_time ?? null,
+            day_end_time: svc.day_end_time ?? null,
+            night_start_time: svc.night_start_time ?? null,
+            night_end_time: svc.night_end_time ?? null,
+            emergency_contact_note: svc.emergency_contact_note ?? null,
+          }
+        : {}),
+    },
+    error: null,
+  };
 }
 
 export async function getProviderOverviewData(
@@ -370,12 +419,14 @@ export async function getProviderDocumentsPageData(
   }>
 > {
   const supabase = await createClient();
-  const [docsRes, centersRes] = await Promise.all([
+  const baseDocsCols =
+    "id, provider_id, center_id, caregiver_id, document_type, storage_bucket, storage_path, original_filename, mime_type, file_size_bytes, verification_status, reviewed_by, reviewed_at, reviewer_notes, expires_at, created_at, updated_at";
+  const extDocsCols = `${baseDocsCols}, certification_category, document_number, issuing_authority, issued_at, certification_status, malware_scan_status, metadata_stripped`;
+
+  const [initialDocsRes, centersRes] = await Promise.all([
     supabase
       .from("provider_documents")
-      .select(
-        "id, provider_id, center_id, caregiver_id, document_type, storage_bucket, storage_path, original_filename, mime_type, file_size_bytes, verification_status, reviewed_by, reviewed_at, reviewer_notes, expires_at, created_at, updated_at",
-      )
+      .select(extDocsCols)
       .eq("provider_id", providerId)
       .order("created_at", { ascending: false }),
     supabase
@@ -384,6 +435,21 @@ export async function getProviderDocumentsPageData(
       .eq("provider_id", providerId)
       .order("name", { ascending: true }),
   ]);
+
+  let docsData = (initialDocsRes.data ?? []) as unknown as ProviderDocumentRecord[];
+  let docsError = initialDocsRes.error;
+  if (
+    docsError &&
+    (docsError.code === "42703" || docsError.message.toLowerCase().includes("column"))
+  ) {
+    const fallback = await supabase
+      .from("provider_documents")
+      .select(baseDocsCols)
+      .eq("provider_id", providerId)
+      .order("created_at", { ascending: false });
+    docsData = (fallback.data ?? []) as unknown as ProviderDocumentRecord[];
+    docsError = fallback.error;
+  }
 
   const centers = (centersRes.data ?? []) as Array<{ id: string; name: string }>;
   let caregivers: Array<{ id: string; display_name: string; center_id: string }> = [];
@@ -400,7 +466,7 @@ export async function getProviderDocumentsPageData(
     caregivers = (cgRes.data ?? []) as typeof caregivers;
   }
 
-  if (docsRes.error) {
+  if (docsError) {
     return {
       data: { documents: [], centers, caregivers },
       error: "Unable to load verification documents right now.",
@@ -409,7 +475,7 @@ export async function getProviderDocumentsPageData(
 
   return {
     data: {
-      documents: (docsRes.data ?? []) as ProviderDocumentRecord[],
+      documents: docsData,
       centers,
       caregivers,
     },
@@ -444,19 +510,29 @@ export async function getProviderCaregiversPageData(
     return { data: { caregivers: [], centers: [] }, error: null };
   }
 
-  const { data, error } = await supabase
-    .from("caregivers")
-    .select(
-      `id, center_id, display_name, title, bio, years_experience, certifications, languages,
-       is_background_checked, is_active, created_at, updated_at,
-       center:daycare_centers(id, name, city, state, is_published)`,
-    )
-    .in(
-      "center_id",
-      centers.map((c) => c.id),
-    )
-    .order("created_at", { ascending: false });
+  const [cgRes, cgModRes] = await Promise.all([
+    supabase
+      .from("caregivers")
+      .select(
+        `id, center_id, display_name, title, bio, years_experience, certifications, languages,
+         is_background_checked, is_active, created_at, updated_at,
+         center:daycare_centers(id, name, city, state, is_published)`,
+      )
+      .in(
+        "center_id",
+        centers.map((c) => c.id),
+      )
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("caregivers")
+      .select("id, approved_bio, bio_moderation_status, bio_rejection_reason")
+      .in(
+        "center_id",
+        centers.map((c) => c.id),
+      ),
+  ]);
 
+  const { data, error } = cgRes;
   if (error) {
     return {
       data: { caregivers: [], centers },
@@ -464,14 +540,36 @@ export async function getProviderCaregiversPageData(
     };
   }
 
+  const cgModMap = new Map<string, Record<string, unknown>>();
+  if (!cgModRes.error && Array.isArray(cgModRes.data)) {
+    for (const m of cgModRes.data as Array<Record<string, unknown>>) {
+      cgModMap.set(String(m.id), m);
+    }
+  }
+
   const caregivers: ProviderCaregiverRow[] = (
     (data ?? []) as unknown as Record<string, unknown>[]
-  ).map((row) => ({
-    ...(row as unknown as Omit<ProviderCaregiverRow, "center">),
-    center: unwrapRelation(
-      row.center as ProviderCaregiverRow["center"] | ProviderCaregiverRow["center"][],
-    ),
-  }));
+  ).map((row) => {
+    const id = String(row.id);
+    const mod = cgModMap.get(id);
+    return {
+      ...(row as unknown as Omit<ProviderCaregiverRow, "center">),
+      ...(mod
+        ? {
+            approved_bio:
+              typeof mod.approved_bio === "string" ? mod.approved_bio : null,
+            bio_moderation_status: mod.bio_moderation_status as ProviderCaregiverRow["bio_moderation_status"],
+            bio_rejection_reason:
+              typeof mod.bio_rejection_reason === "string"
+                ? mod.bio_rejection_reason
+                : null,
+          }
+        : {}),
+      center: unwrapRelation(
+        row.center as ProviderCaregiverRow["center"] | ProviderCaregiverRow["center"][],
+      ),
+    };
+  });
 
   return { data: { caregivers, centers }, error: null };
 }
@@ -782,6 +880,7 @@ export async function getProviderReviews(
        center:daycare_centers(id, name, city, state)`,
     )
     .in("center_id", centerIds)
+    .eq("is_published", true)
     .order("created_at", { ascending: false })
     .limit(150);
 

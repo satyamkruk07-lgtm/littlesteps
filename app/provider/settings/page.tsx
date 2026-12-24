@@ -6,6 +6,8 @@ import { LogOutIcon, ShieldCheckIcon } from "@/components/parent/ParentIcons";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
 import { VerificationBadge } from "@/components/provider/VerificationBadge";
 import { logoutAction } from "@/features/auth/actions";
+import { getOwnPrivacyControlsState } from "@/features/privacy/actions";
+import { PrivacyRightsPanel } from "@/features/privacy/components/PrivacyRightsPanel";
 import { ProviderPasswordResetButton } from "@/features/provider/components/ProviderPasswordResetButton";
 import { requireRole } from "@/lib/auth/require-role";
 
@@ -16,6 +18,7 @@ export const metadata: Metadata = {
 
 async function ProviderSettingsContent() {
   const ctx = await requireRole(["provider"], { nextPath: "/provider/settings" });
+  const privacyState = await getOwnPrivacyControlsState();
 
   return (
     <div>
@@ -80,6 +83,13 @@ async function ProviderSettingsContent() {
               </button>
             </form>
           </section>
+
+          <PrivacyRightsPanel
+            role="provider"
+            schemaReady={privacyState.schemaReady}
+            consents={privacyState.consents}
+            requests={privacyState.requests}
+          />
         </div>
 
         <aside className="lg:col-span-4">

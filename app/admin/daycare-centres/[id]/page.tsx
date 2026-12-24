@@ -10,6 +10,7 @@ import { ArrowLeftIcon, MapPinIcon } from "@/components/parent/ParentIcons";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
 import { VerificationBadge } from "@/components/provider/VerificationBadge";
 import { CentrePublishToggle } from "@/features/admin/components/CentrePublishToggle";
+import { CenterDescriptionModerationCard } from "@/features/admin/components/CenterDescriptionModerationCard";
 import { getAdminCenterDetail } from "@/features/admin/queries";
 import { requireRole } from "@/lib/auth/require-role";
 import { formatAgeMonthsRange, formatDate } from "@/lib/parent/format";
@@ -159,6 +160,14 @@ async function AdminCenterDetailContent({
               providerApproved={providerApproved}
             />
           </section>
+
+          <CenterDescriptionModerationCard
+            centerId={center.id}
+            submittedDescription={center.description}
+            approvedDescription={center.approved_description}
+            moderationStatus={center.description_moderation_status}
+            rejectionReason={center.description_rejection_reason}
+          />
 
           <section className="rounded-[1.75rem] border border-foreground/8 bg-[#FFFDF9] p-6 space-y-3">
             <h2 className="text-base font-bold text-foreground">Owning Provider</h2>

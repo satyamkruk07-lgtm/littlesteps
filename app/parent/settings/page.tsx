@@ -6,6 +6,8 @@ import { LogOutIcon, ShieldCheckIcon } from "@/components/parent/ParentIcons";
 import { ParentPageHeader } from "@/components/parent/ParentPageHeader";
 import { logoutAction } from "@/features/auth/actions";
 import { PasswordResetRequestButton } from "@/features/parent/components/SettingsActions";
+import { getOwnPrivacyControlsState } from "@/features/privacy/actions";
+import { PrivacyRightsPanel } from "@/features/privacy/components/PrivacyRightsPanel";
 import { requireRole } from "@/lib/auth/require-role";
 import { formatDate } from "@/lib/parent/format";
 
@@ -16,6 +18,7 @@ export const metadata: Metadata = {
 
 async function SettingsContent() {
   const ctx = await requireRole(["parent"], { nextPath: "/parent/settings" });
+  const privacyState = await getOwnPrivacyControlsState();
 
   return (
     <div>
@@ -81,6 +84,13 @@ async function SettingsContent() {
               </button>
             </form>
           </section>
+
+          <PrivacyRightsPanel
+            role="parent"
+            schemaReady={privacyState.schemaReady}
+            consents={privacyState.consents}
+            requests={privacyState.requests}
+          />
         </div>
 
         <aside className="space-y-4 lg:col-span-4">

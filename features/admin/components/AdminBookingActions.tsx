@@ -69,6 +69,7 @@ export function AdminBookingActions({
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
             maxLength={300}
+            aria-label="Optional internal moderation note"
             placeholder="Optional internal moderation note (admin-only)…"
             className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-xs"
           />

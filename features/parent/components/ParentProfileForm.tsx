@@ -6,6 +6,7 @@ import {
   type ParentProfileActionState,
 } from "@/features/parent/actions";
 import { validateParentProfileExtended } from "@/lib/parent/validation";
+import { isAllowedAvatarUrl } from "@/lib/security/avatar-url";
 import { getInitials } from "@/lib/parent/format";
 import type { FieldErrors } from "@/lib/auth/validation";
 
@@ -63,7 +64,7 @@ export function ParentProfileForm({
     setClientErrors({});
   };
 
-  const showImg = previewUrl.startsWith("https://") && !previewFailed;
+  const showImg = isAllowedAvatarUrl(previewUrl) && previewUrl.length > 0 && !previewFailed;
 
   return (
     <form action={formAction} onSubmit={handleSubmit} noValidate className="space-y-5">
@@ -110,13 +111,13 @@ export function ParentProfileForm({
           <input
             id={avatarId}
             name="avatarUrl"
-            type="url"
+            type="text"
             defaultValue={initialAvatarUrl ?? ""}
             onChange={(e) => {
               setPreviewUrl(e.target.value.trim());
               setPreviewFailed(false);
             }}
-            placeholder="https://example.com/photo.jpg"
+            placeholder="/avatars/parent-sun.png (or leave blank)"
             aria-invalid={Boolean(errors.avatarUrl)}
             className={`mt-1.5 w-full rounded-xl border bg-background px-3.5 py-2 text-sm text-foreground shadow-2xs transition focus:outline-2 focus:outline-offset-0 ${
               errors.avatarUrl
@@ -125,7 +126,7 @@ export function ParentProfileForm({
             }`}
           />
           <p className="mt-1 text-[11px] text-foreground-muted">
-            HTTPS image URLs only (leave blank to use your initials).
+            Trusted Little Steps Storage PNG/JPEG/WebP URL or `/avatars/...` preset only (third-party external hosts blocked).
           </p>
           {errors.avatarUrl ? (
             <p role="alert" className="mt-1 text-xs font-medium text-[#B83B28]">

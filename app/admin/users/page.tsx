@@ -29,7 +29,12 @@ async function AdminUsersContent({
 
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const sort = params.sort === "name" ? "name" : "newest";
-  const res = await getAdminUsersList(q, sort);
+  const statusFilter =
+    typeof params.status === "string" &&
+    ["pending", "approved", "rejected", "suspended"].includes(params.status)
+      ? params.status
+      : "";
+  const res = await getAdminUsersList(q, sort, statusFilter);
 
   return (
     <div className="space-y-6">
@@ -37,8 +42,33 @@ async function AdminUsersContent({
         eyebrow="Marketplace"
         title="Parents &"
         accentWord="Users"
-        description="Registered parent accounts from public.profiles with live child, booking, and subscription counts. Auth credentials and destructive deletions are intentionally excluded."
+        description="Manage parent account review states, view minimal child records, and inspect booking and subscription history."
       />
+
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter parents by approval status">
+        {[
+          { key: "", label: "All Parents", href: "/admin/users" },
+          { key: "pending", label: "Pending", href: "/admin/users?status=pending" },
+          { key: "approved", label: "Approved", href: "/admin/users?status=approved" },
+          { key: "rejected", label: "Rejected", href: "/admin/users?status=rejected" },
+          { key: "suspended", label: "Suspended", href: "/admin/users?status=suspended" },
+        ].map((tab) => {
+          const active = statusFilter === tab.key;
+          return (
+            <Link
+              key={tab.key || "all"}
+              href={tab.href}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                active
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-foreground/12 bg-[#FFFDF9] text-foreground-muted hover:text-foreground"
+              }`}
+            >
+              {tab.label}
+            </Link>
+          );
+        })}
+      </div>
 
       <form
         method="get"
@@ -103,6 +133,7 @@ async function AdminUsersContent({
               <thead className="border-b border-foreground/8 bg-surface/65 font-mono text-[10px] font-semibold tracking-wider text-foreground-muted uppercase">
                 <tr>
                   <th className="px-5 py-3.5">Parent</th>
+                  <th className="px-4 py-3.5">Approval</th>
                   <th className="px-4 py-3.5">City</th>
                   <th className="px-4 py-3.5 text-right">Children</th>
                   <th className="px-4 py-3.5 text-right">Bookings</th>
@@ -131,6 +162,19 @@ async function AdminUsersContent({
                           </p>
                         </div>
                       </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                          (u.parent_approval_status ?? "approved") === "approved"
+                            ? "border-[#9CD5BE] bg-mint-soft text-[#1E543E]"
+                            : (u.parent_approval_status ?? "approved") === "pending"
+                              ? "border-[#E9C98E] bg-sun-soft text-[#6D4E10]"
+                              : "border-[#E3A69A] bg-[#FFF1EE] text-[#8A2C1D]"
+                        }`}
+                      >
+                        {u.parent_approval_status ?? "approved"}
+                      </span>
                     </td>
                     <td className="px-4 py-3.5 text-xs text-foreground-muted">
                       {u.city || "—"}
@@ -162,7 +206,7 @@ async function AdminUsersContent({
             </table>
           </div>
           <div className="border-t border-foreground/8 bg-surface/40 px-5 py-2.5 text-[11px] text-foreground-muted">
-            Showing {res.data.length} parent profile{res.data.length === 1 ? "" : "s"} (read-only view; no account suspension columns exist in the current schema).
+            Showing {res.data.length} parent profile{res.data.length === 1 ? "" : "s"}. Click Inspect to approve, reject, suspend, or reinstate an account.
           </div>
         </div>
       )}

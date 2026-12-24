@@ -21,6 +21,17 @@ import {
 import { EPHEMERAL_SESSION_COOKIE } from "@/lib/supabase/proxy";
 import { createClient } from "@/lib/supabase/server";
 import { sendAdminNotificationEmail } from "@/lib/email/admin-notifications";
+import {
+  GENERIC_SIGNUP_VERIFICATION_MESSAGE,
+  mapAuthErrorMessage,
+  resolveDuplicateSignupOutcome,
+} from "@/lib/auth/signup-response";
+import { recordSecurityEvent } from "@/lib/security/audit-log";
+import {
+  CURRENT_PRIVACY_POLICY_VERSION,
+  CURRENT_TERMS_VERSION,
+} from "@/lib/security/privacy-rights";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export interface LoginActionState {
   status: "idle" | "error";
@@ -42,6 +53,7 @@ export interface SignupActionState {
     | "organizationName"
     | "licenseNumber"
     | "acceptTerms"
+    | "parentalAuthority"
   >;
   email?: string;
 }
@@ -62,29 +74,6 @@ export interface ResetPasswordState {
   message?: string;
   fieldErrors?: FieldErrors<"password" | "confirmPassword">;
   expiredSession?: boolean;
-}
-
-function mapAuthErrorMessage(rawMessage: string | undefined): string {
-  const msg = (rawMessage ?? "").toLowerCase();
-  if (msg.includes("invalid login credentials")) {
-    return "Invalid email or password. Please verify your credentials and try again.";
-  }
-  if (msg.includes("email not confirmed")) {
-    return "Please verify your email address before signing in.";
-  }
-  if (msg.includes("user already registered") || msg.includes("already been registered")) {
-    return "An account with this email address already exists. Please sign in instead.";
-  }
-  if (msg.includes("rate limit") || msg.includes("too many requests")) {
-    return "Too many attempts. Please wait a moment before trying again.";
-  }
-  if (msg.includes("same password") || msg.includes("should be different")) {
-    return "Your new password must be different from your previous password.";
-  }
-  if (msg.includes("weak password") || msg.includes("password should")) {
-    return "Password does not meet security requirements. Use at least 8 characters with letters and numbers.";
-  }
-  return "Authentication could not be completed. Please try again.";
 }
 
 export async function loginAction(
@@ -111,6 +100,19 @@ export async function loginAction(
       : null,
   );
 
+  const rl = await checkRateLimit({ action: "login" });
+  if (!rl.allowed) {
+    await recordSecurityEvent({
+      category: "rate_limit_blocked",
+      outcome: "deny",
+      metadata: { action: "login" },
+    });
+    return {
+      status: "error",
+      message: rl.message ?? "Too many login attempts. Please wait a moment.",
+    };
+  }
+
   const cookieStore = await cookies();
   if (parsed.data.rememberSession) {
     cookieStore.delete(EPHEMERAL_SESSION_COOKIE);
@@ -134,6 +136,11 @@ export async function loginAction(
     });
 
   if (signInError || !signInData.session) {
+    await recordSecurityEvent({
+      category: "auth_failed",
+      outcome: "deny",
+      metadata: { flow: "login" },
+    });
     const unconfirmed = Boolean(
       signInError?.message?.toLowerCase().includes("email not confirmed"),
     );
@@ -192,6 +199,7 @@ export async function signupAction(
     organizationName: formData.get("organizationName"),
     licenseNumber: formData.get("licenseNumber"),
     acceptTerms: formData.get("acceptTerms"),
+    parentalAuthority: formData.get("parentalAuthority"),
   });
 
   if (!parsed.ok) {
@@ -202,12 +210,31 @@ export async function signupAction(
     };
   }
 
+  const rl = await checkRateLimit({ action: "signup" });
+  if (!rl.allowed) {
+    await recordSecurityEvent({
+      category: "rate_limit_blocked",
+      outcome: "deny",
+      metadata: { action: "signup" },
+    });
+    return {
+      status: "error",
+      message: rl.message ?? "Too many signup attempts. Please wait before trying again.",
+    };
+  }
+
   const origin = await getRequestOrigin();
   const supabase = await createClient();
 
   const metadata: Record<string, string> = {
     full_name: parsed.data.fullName,
     intended_role: parsed.data.role,
+    terms_version: CURRENT_TERMS_VERSION,
+    privacy_version: CURRENT_PRIVACY_POLICY_VERSION,
+    parental_authority_affirmed:
+      parsed.data.role === "parent" && parsed.data.parentalAuthority
+        ? "true"
+        : "false",
   };
 
   if (parsed.data.role === "provider") {
@@ -226,6 +253,27 @@ export async function signupAction(
     },
   });
 
+  const duplicateOutcome = resolveDuplicateSignupOutcome({
+    errorMessage: error?.message,
+    identitiesLength:
+      data.user && Array.isArray(data.user.identities)
+        ? data.user.identities.length
+        : null,
+  });
+
+  if (duplicateOutcome) {
+    await recordSecurityEvent({
+      category: "auth_duplicate_signup",
+      outcome: "info",
+      metadata: { role: parsed.data.role },
+    });
+    return {
+      status: "verification_sent",
+      email: parsed.data.email,
+      message: duplicateOutcome.message,
+    };
+  }
+
   if (error) {
     return {
       status: "error",
@@ -233,27 +281,52 @@ export async function signupAction(
     };
   }
 
-  // Supabase returns an empty `identities` array when email confirmation is
-  // enabled and an already-confirmed user attempts duplicate signup.
-  if (
-    data.user &&
-    Array.isArray(data.user.identities) &&
-    data.user.identities.length === 0
-  ) {
-    return {
-      status: "error",
-      message:
-        "An account with this email address is already registered. Please sign in or reset your password.",
-    };
-  }
-
   if (!data.session) {
     return {
       status: "verification_sent",
       email: parsed.data.email,
-      message:
-        "Verification link sent. Please check your inbox and confirm your email to activate your account.",
+      message: GENERIC_SIGNUP_VERIFICATION_MESSAGE,
     };
+  }
+
+  // Record verifiable audit entries when immediate session is active (idempotent if pre-migration).
+  try {
+    const consentsToRecord = [
+      {
+        p_consent_type: "terms_of_service",
+        p_policy_version: CURRENT_TERMS_VERSION,
+        p_purpose: "Account registration and marketplace scheduling participation.",
+        p_source: "signup_form",
+      },
+      {
+        p_consent_type: "privacy_policy",
+        p_policy_version: CURRENT_PRIVACY_POLICY_VERSION,
+        p_purpose: "Collection and processing of account, booking, and demo payment data.",
+        p_source: "signup_form",
+      },
+      {
+        p_consent_type: "essential_cookies",
+        p_policy_version: CURRENT_PRIVACY_POLICY_VERSION,
+        p_purpose: "Strictly necessary authentication and session cookies.",
+        p_source: "signup_form",
+      },
+      ...(parsed.data.role === "parent" && parsed.data.parentalAuthority
+        ? [
+            {
+              p_consent_type: "parental_guardian_authority",
+              p_policy_version: CURRENT_PRIVACY_POLICY_VERSION,
+              p_purpose:
+                "Parent/guardian affirmation authorizing minimal child profile creation.",
+              p_source: "signup_form",
+            },
+          ]
+        : []),
+    ];
+    for (const c of consentsToRecord) {
+      await supabase.rpc("record_user_consent", c);
+    }
+  } catch {
+    // Safe pre-migration fallback until 20261224030000 SQL is applied remotely.
   }
 
   const { data: claimsData, error: claimsError } =
@@ -315,6 +388,17 @@ export async function resendVerificationAction(
     return { status: "error", message: emailError };
   }
 
+  const rl = await checkRateLimit({
+    action: "verification_resend",
+    subjectKey: email,
+  });
+  if (!rl.allowed) {
+    return {
+      status: "error",
+      message: rl.message ?? "Too many verification resend attempts. Please wait.",
+    };
+  }
+
   const origin = await getRequestOrigin();
   const supabase = await createClient();
   const { error } = await supabase.auth.resend({
@@ -354,6 +438,14 @@ export async function forgotPasswordAction(
       status: "error",
       message: emailError,
       fieldErrors: { email: emailError },
+    };
+  }
+
+  const rl = await checkRateLimit({ action: "forgot_password" });
+  if (!rl.allowed) {
+    return {
+      status: "error",
+      message: rl.message ?? "Too many password reset requests. Please wait.",
     };
   }
 
@@ -411,6 +503,18 @@ export async function resetPasswordAction(
       expiredSession: true,
       message:
         "Your password recovery link has expired or is invalid. Please request a new reset email.",
+    };
+  }
+
+  const rl = await checkRateLimit({
+    action: "reset_password",
+    subjectKey: claimsData.claims.sub,
+    supabase,
+  });
+  if (!rl.allowed) {
+    return {
+      status: "error",
+      message: rl.message ?? "Too many password update attempts. Please wait.",
     };
   }
 
